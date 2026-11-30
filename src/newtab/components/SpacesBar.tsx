@@ -4,30 +4,37 @@ import { DropdownMenu } from "./DropdownMenu"
 import { genUniqId } from "../helpers/utils"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { ISpace } from "../helpers/types"
+import { InlineInput } from "./InlineInput"
 
 export function SpacesBar(props: {
   appState: IAppState
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [menu, setMenu] = useState<{ spaceId: number, left: number, top: number } | undefined>(undefined)
+  const [creating, setCreating] = useState(false)
+  const [renamingSpaceId, setRenamingSpaceId] = useState<number | undefined>(undefined)
 
   function onSelect(space: ISpace) {
     dispatch({ type: Action.SelectSpace, spaceId: space.id })
   }
 
-  function onCreate() {
-    const title = prompt("Name of the new space", "New space")
-    if (title) {
-      dispatch({ type: Action.CreateSpace, spaceId: genUniqId(), title })
+  function onCreate(title: string) {
+    setCreating(false)
+    if (title.trim() !== "") {
+      dispatch({ type: Action.CreateSpace, spaceId: genUniqId(), title: title.trim() })
       showMessage("Space has been created", dispatch)
     }
   }
 
   function onRename(space: ISpace) {
     setMenu(undefined)
-    const title = prompt("Rename space", space.title)
-    if (title) {
-      dispatch({ type: Action.RenameSpace, spaceId: space.id, title })
+    setRenamingSpaceId(space.id)
+  }
+
+  function onSaveRename(space: ISpace, title: string) {
+    setRenamingSpaceId(undefined)
+    if (title.trim() !== "" && title.trim() !== space.title) {
+      dispatch({ type: Action.RenameSpace, spaceId: space.id, title: title.trim() })
     }
   }
 
@@ -71,7 +78,14 @@ export function SpacesBar(props: {
   const menuSpaceIndex = menuSpace ? props.appState.spaces.indexOf(menuSpace) : -1
 
   return <div className="spaces-bar">
-    {props.appState.spaces.map((space, index) => (
+    {props.appState.spaces.map((space, index) => space.id === renamingSpaceId
+      ? <InlineInput key={space.id}
+                     className="space-title__input"
+                     initValue={space.title}
+                     placeholder="Space name"
+                     onSave={(title) => onSaveRename(space, title)}
+                     onCancel={() => setRenamingSpaceId(undefined)}/>
+      : (
       <button key={space.id}
               className={`btn__setting btn__space ${space.id === props.appState.currentSpaceId ? "btn__setting--active" : ""}`}
               title={`${space.title}${index < 9 ? ` (Alt+${index + 1})` : ""}. Right-click for options`}
@@ -82,7 +96,15 @@ export function SpacesBar(props: {
         <span className="btn__space-menu" onClick={(e) => openMenu(e, space)}>▾</span>
       </button>
     ))}
-    <button className="btn__setting btn__space-add" title="Add new space" onClick={onCreate}>+</button>
+    {
+      creating
+        ? <InlineInput className="space-title__input"
+                       initValue=""
+                       placeholder="New space name"
+                       onSave={onCreate}
+                       onCancel={() => setCreating(false)}/>
+        : <button className="btn__setting btn__space-add" title="Add new space" onClick={() => setCreating(true)}>+</button>
+    }
 
     {menuSpace ? (
       <DropdownMenu onClose={() => setMenu(undefined)}

@@ -8,6 +8,7 @@ import { clearPressedKeys } from "../helpers/keyboardManager"
 import { Folder } from "./Folder"
 import { DropdownMenu } from "./DropdownMenu"
 import { SpacesBar } from "./SpacesBar"
+import { InlineInput } from "./InlineInput"
 import { TagsManager } from "./TagsManager"
 import { createStickyNote, StickyNotes } from "./StickyNotes"
 import {
@@ -23,6 +24,7 @@ export function Bookmarks(props: {
   const { dispatch } = useContext(DispatchContext)
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
   const [exportMenuVisibility, setExportMenuVisibility] = useState<boolean>(false)
+  const [creatingFolder, setCreatingFolder] = useState<boolean>(false)
   const [mouseDownEvent, setMouseDownEvent] = useState<React.MouseEvent | undefined>(undefined)
 
   const fileInput = useRef(null)
@@ -121,13 +123,16 @@ export function Bookmarks(props: {
     }
   }
 
-  function onCreateFolder() {
-    const folderId = createFolder(dispatch)
-    // the title of the new folder is typed inline, see Folder.tsx
-    dispatch({
-      type: Action.UpdateAppState,
-      newState: { itemInEdit: folderId }
-    })
+  // the name of a new folder is typed right in the "New folder" box
+  function onStartCreatingFolder() {
+    setCreatingFolder(true)
+  }
+
+  function onCreateFolder(title: string) {
+    setCreatingFolder(false)
+    if (title.trim() !== "") {
+      createFolder(dispatch, title.trim())
+    }
   }
 
   const spaceFolders = getSpaceFolders(props.appState)
@@ -444,7 +449,17 @@ export function Bookmarks(props: {
           !isFilteringActive(props.appState)
             ? (
               <div className="folder folder--new">
-                <h2 onClick={onCreateFolder}>New folder <span>+ Click to add</span></h2>
+                {
+                  creatingFolder
+                    ? <h2 className="folder--new__editing">
+                      <InlineInput className="folder-title__input"
+                                   initValue=""
+                                   placeholder="Type folder name and press Enter"
+                                   onSave={onCreateFolder}
+                                   onCancel={() => setCreatingFolder(false)}/>
+                    </h2>
+                    : <h2 onClick={onStartCreatingFolder}>New folder <span>+ Click to add</span></h2>
+                }
                 <div className="folder-items-box" data-folder-id="-1"/>
               </div>
             )
