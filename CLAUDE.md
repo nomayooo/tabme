@@ -1,0 +1,23 @@
+# Notes for Claude
+
+## After finishing a feature
+
+When a feature is ready for testing, commit and push the branch, then always give the user
+the commands to check it out and build it locally, each command in its own `bash` block:
+
+1. If the repo is already cloned (run inside the `tabme` folder):
+   - `git fetch origin`
+   - `git checkout <branch-name>` (and `git pull` if the branch was checked out before)
+2. If it is not cloned yet:
+   - `git clone -b <branch-name> https://github.com/nomayooo/tabme.git`
+3. Build:
+   - `npm install && npm run build`
+4. Then: load the `dist` folder with **Load unpacked** in `chrome://extensions`
+   (or press the reload icon on the Tabme card if it is already loaded).
+
+## Project notes
+
+- Build: `npm run build` (webpack, output in `dist/`). Tests: `npm run test`.
+- The default branch is `main`.
+- `public/manifest.json` has the same `key` as the Chrome Web Store version, so the
+  unpacked build gets the same extension ID: the store version must be disabled while testing.
