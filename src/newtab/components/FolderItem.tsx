@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
-import { hlSearch, isFolderItemNotUsed, findTabByURL } from "../helpers/utils"
-import { Action, DispatchContext, IAppState } from "../state"
+import { hlSearch, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
@@ -91,6 +91,73 @@ export function FolderItem(props: {
     showMessage("Item has been restored", dispatch)
   }
 
+  function onEditTags() {
+    setShowMenu(false)
+    const current = (props.item.tags ?? []).join(", ")
+    const res = prompt("Tags separated by commas, e.g.: work, reading", current)
+    if (res === null) {
+      return
+    }
+    const tags = Array.from(new Set(res.split(",").map(normalizeTag).filter(t => t !== "")))
+    dispatch({
+      type: Action.UpdateFolderItem,
+      folderId: props.folder.id,
+      itemId: props.item.id,
+      tags
+    })
+    showMessageWithUndo(tags.length > 0 ? "Tags have been updated" : "Tags have been removed", dispatch)
+  }
+
+  function onTagClick(e: React.MouseEvent, tag: string) {
+    e.stopPropagation()
+    dispatch({ type: Action.UpdateAppState, newState: { tagFilter: tag } })
+  }
+
+  // ---- groups (sections) ----
+
+  function onToggleGroupCollapsed(e?: React.MouseEvent) {
+    e?.stopPropagation()
+    setShowMenu(false)
+    dispatch({
+      type: Action.UpdateFolderItem,
+      folderId: props.folder.id,
+      itemId: props.item.id,
+      collapsed: !props.item.collapsed
+    })
+  }
+
+  function onOpenGroup() {
+    setShowMenu(false)
+    openAllInNewTabs(getGroupItems(props.folder, props.item.id))
+  }
+
+  function onOpenGroupAsTabGroup() {
+    setShowMenu(false)
+    openAsTabGroup(getGroupItems(props.folder, props.item.id), props.item.title, props.folder.color)
+  }
+
+  function onUngroup() {
+    setShowMenu(false)
+    dispatch({
+      type: Action.DeleteFolderItem,
+      itemId: props.item.id
+    })
+    showMessageWithUndo("Group has been removed, bookmarks were kept", dispatch)
+  }
+
+  function onDeleteGroupWithItems() {
+    setShowMenu(false)
+    const items = getGroupItems(props.folder, props.item.id)
+    if (items.length > 0 && !confirm(`Delete the group '${props.item.title}' with ${items.length} bookmark(s)?`)) {
+      return
+    }
+    dispatch({
+      type: Action.DeleteFolderItems,
+      itemIds: [props.item.id, ...items.map(i => i.id)]
+    })
+    showMessageWithUndo("Group has been deleted", dispatch)
+  }
+
   function onContextMenu(e: React.MouseEvent) {
     setShowMenu(true)
     e.preventDefault()
@@ -124,6 +191,7 @@ export function FolderItem(props: {
           <button className="dropdown-menu__button" onClick={onRenameItem}>Rename</button>
           <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
           <button className="dropdown-menu__button" onClick={onEditUrl}>Edit url</button>
+          <button className="dropdown-menu__button" onClick={onEditTags}>Edit tags</button>
           {
             props.item.archived
               ? <button className="dropdown-menu__button" onClick={onRestore}>Restore</button>
@@ -135,8 +203,12 @@ export function FolderItem(props: {
 
       {showMenu && props.item.isSection ? (
         <DropdownMenu onClose={() => setShowMenu(false)} className={"dropdown-menu--folder-section"}>
+          <button className="dropdown-menu__button" onClick={() => onToggleGroupCollapsed()}>{props.item.collapsed ? "Expand" : "Collapse"}</button>
+          <button className="dropdown-menu__button" onClick={onOpenGroup}>Open All Tabs</button>
+          <button className="dropdown-menu__button" onClick={onOpenGroupAsTabGroup}>Open as Tab Group</button>
           <button className="dropdown-menu__button" onClick={onRenameItem}>Rename</button>
-          <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDeleteItem}>Delete</button>
+          <button className="dropdown-menu__button" onClick={onUngroup}>Ungroup (keep bookmarks)</button>
+          <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDeleteGroupWithItems}>Delete group</button>
         </DropdownMenu>
       ) : null}
 
@@ -148,6 +220,13 @@ export function FolderItem(props: {
            title={props.item.url}
            onContextMenu={onContextMenu}>
         <img src={props.item.favIconUrl} alt=""/>
+        {
+          props.item.isSection
+            ? <span className="folder-item__group-toggle stop-dad-propagation"
+                    title={props.item.collapsed ? "Expand group" : "Collapse group"}
+                    onClick={onToggleGroupCollapsed}>{props.item.collapsed ? "▸" : "▾"}</span>
+            : null
+        }
         <EditableTitle className={titleClassName}
                        inEdit={props.inEdit}
                        setEditing={setEditing}
@@ -155,6 +234,16 @@ export function FolderItem(props: {
                        search={props.appState.search}
                        saveTitle={trySaveTitle}
         />
+        {
+          !props.inEdit && props.item.tags && props.item.tags.length > 0
+            ? <span className="folder-item__tags">
+              {props.item.tags.map(tag => <span key={tag}
+                                                className={`folder-item__tag stop-dad-propagation ${props.appState.tagFilter === tag ? "active" : ""}`}
+                                                title={`Show only bookmarks tagged #${tag}`}
+                                                onClick={(e) => onTagClick(e, tag)}>#{tag}</span>)}
+            </span>
+            : null
+        }
         {
           folderItemOpened ? <button className="btn__close-tab stop-dad-propagation"
                                      title="Close the Tab"

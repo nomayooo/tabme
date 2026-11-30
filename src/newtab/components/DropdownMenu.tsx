@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react"
 
 export function DropdownMenu(props: {
   className?: string;
-  children: React.ReactChild[];
+  style?: React.CSSProperties;
+  children: React.ReactNode;
   onClose: () => void;
 }) {
   const formEl = useRef<HTMLDivElement>(null);
@@ -26,6 +27,10 @@ export function DropdownMenu(props: {
 
   useEffect(() => {
     function onKeydown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        props.onClose();
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault(); // Prevent page scrolling
         const buttons = Array.from(formEl.current?.querySelectorAll('.dropdown-menu__button') || []);
@@ -46,19 +51,27 @@ export function DropdownMenu(props: {
 
     document.addEventListener('keydown', onKeydown);
     return () => document.removeEventListener('keydown', onKeydown);
-  }, [focusedButtonIndex]);
+  }, [focusedButtonIndex, props]);
 
+  let buttonIndex = -1
   return (
-    <div className={"dropdown-menu " + (props.className || '')} ref={formEl}>
-      {React.Children.map(props.children, (child, index) =>
-        React.cloneElement(child as React.ReactElement, {
+    <div className={"dropdown-menu " + (props.className || '')} ref={formEl} style={props.style}>
+      {React.Children.map(props.children, (child) => {
+        if (!React.isValidElement(child)) {
+          return child
+        }
+        const el = child as React.ReactElement<any>
+        if (!String(el.props.className ?? "").includes("dropdown-menu__button")) {
+          return el // separators and captions are not focusable
+        }
+        const index = ++buttonIndex
+        return React.cloneElement(el, {
           // Clone each child and modify it to be focusable
           tabIndex: 0,
           // Adding onFocus to manage focused item index
           onFocus: () => setFocusedButtonIndex(index),
         })
-      )}
+      })}
     </div>
   );
 }
-

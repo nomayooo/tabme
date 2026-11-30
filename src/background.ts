@@ -3,11 +3,38 @@ import { isTabmeTab } from "./newtab/helpers/isTabmeTab"
 const MAX_LAST_ACTIVE_TABS_COUNT = 3
 
 ////////////////////////////////////////////////////////
-// clicking on extension icon
-const chromeAny: any = chrome // hotfix for "chrome.action"
-chromeAny.action.onClicked.addListener(async function() {
-  const viewTabUrl = chrome.runtime.getURL("newtab.html")
-  chrome.tabs.create({ url: viewTabUrl })
+// opening Tabme dashboard
+// (clicking on extension icon opens popup, see "action.default_popup" in manifest.json)
+const chromeAny: any = chrome
+
+function openTabmeDashboard() {
+  chrome.tabs.query({}, (tabs) => {
+    const existing = tabs.find(t => isTabmeTab(t))
+    if (existing && existing.id) {
+      chrome.tabs.update(existing.id, { active: true })
+      chrome.windows.update(existing.windowId, { focused: true })
+    } else {
+      chrome.tabs.create({ url: chrome.runtime.getURL("newtab.html") })
+    }
+  })
+}
+
+////////////////////////////////////////////////////////
+// keyboard shortcuts, see "commands" in manifest.json
+chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Tab) => {
+  if (command === "open_tabme") {
+    openTabmeDashboard()
+  } else if (command === "toggle_sidebar") {
+    if (!chromeAny.sidePanel) {
+      return
+    }
+    // sidePanel.open() must be called synchronously in the user gesture handler
+    if (tab?.windowId !== undefined) {
+      chromeAny.sidePanel.open({ windowId: tab.windowId })
+    } else {
+      chrome.windows.getCurrent((w) => w.id !== undefined && chromeAny.sidePanel.open({ windowId: w.id }))
+    }
+  }
 })
 
 ////////////////////////////////////////////////////////

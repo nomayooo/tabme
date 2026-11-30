@@ -6,7 +6,7 @@ import { KeyboardSearch } from "./KeyboardSearch"
 import { filterIrrelevantHistory, tryToCreateWelcomeFolder } from "../helpers/utils"
 import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
-import { Action, DispatchContext, getBC, getInitAppState, getStateFromLS, IAppState, stateReducer } from "../state"
+import { Action, DispatchContext, getBC, getInitAppState, getStateFromLS, IAppState, migrateSpaces, stateReducer } from "../state"
 import Tab = chrome.tabs.Tab
 
 let globalAppState: IAppState
@@ -63,7 +63,7 @@ export function App() {
 
     chrome.runtime.sendMessage({ type: "get-last-active-tabs" }, function(response) {
       console.log('init', response)
-      dispatch({ type: Action.UpdateAppState, newState: { lastActiveTabIds: response.tabs } })
+      dispatch({ type: Action.UpdateAppState, newState: { lastActiveTabIds: response?.tabs ?? [] } })
     })
 
     getBC().onmessage = function(ev: MessageEvent) {
@@ -73,8 +73,23 @@ export function App() {
           if (globalAppState.sidebarCollapsed !== res.sidebarCollapsed) {
             dispatch({ type: Action.InitFolders, sidebarCollapsed: res.sidebarCollapsed, ignoreSaving: true })
           }
+          migrateSpaces(res)
+          const changed: Partial<IAppState> = {}
+          if (JSON.stringify(globalAppState.spaces) !== JSON.stringify(res.spaces)) {
+            changed.spaces = res.spaces
+            if (!res.spaces.some(s => s.id === globalAppState.currentSpaceId)) {
+              changed.currentSpaceId = res.spaces[0].id
+            }
+          }
+          if (JSON.stringify(globalAppState.notes) !== JSON.stringify(res.notes)) {
+            changed.notes = res.notes
+          }
           if (JSON.stringify(globalAppState.folders) !== JSON.stringify(res.folders)) {
-            dispatch({ type: Action.InitFolders, folders: res.folders, ignoreSaving: true })
+            changed.folders = res.folders
+          }
+          if (Object.keys(changed).length > 0) {
+            // other Tabme tab already saved this data, so we don't need to save it again
+            dispatch({ type: Action.InitFolders, newState: changed, ignoreSaving: true })
           }
         })
       }
@@ -101,7 +116,7 @@ export function App() {
             : <>
               <Sidebar appState={appState}/>
               <Bookmarks appState={appState}/>
-              <KeyboardSearch search={appState.search}/>
+              <KeyboardSearch search={appState.search} appState={appState}/>
             </>
         }
       </div>

@@ -4,11 +4,9 @@ const srcDir = path.join(__dirname, "..", "src");
 
 module.exports = {
 	entry: {
-		// popup: path.join(srcDir, "popup.tsx"),
 		newtab: path.join(srcDir, "newtab/newtab.tsx"),
-		// options: path.join(srcDir, "options.tsx"),
+		mini: path.join(srcDir, "mini/mini.tsx"), // popup and side panel
 		background: path.join(srcDir, "background.ts"),
-		// content_script: path.join(srcDir, "content_script.tsx"),
 	},
 	output: {
 		path: path.join(__dirname, "../dist/js"),

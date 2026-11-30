@@ -1,7 +1,7 @@
 import React, { useContext, useState } from "react"
 import { IFolder } from "../helpers/types"
-import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch } from "../helpers/utils"
-import { Action, canShowArchived, DispatchContext, IAppState } from "../state"
+import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { Action, canShowArchived, DispatchContext, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
@@ -12,6 +12,12 @@ export function Folder(props: {
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
+  const [showSpaces, setShowSpaces] = useState<boolean>(false)
+
+  function closeMenu() {
+    setShowMenu(false)
+    setShowSpaces(false)
+  }
 
   function onDelete() {
     const archivedItemsCount = props.folder.items.filter(item => item.archived).length
@@ -35,7 +41,7 @@ export function Folder(props: {
       type: Action.UpdateFolderTitle,
       folderId: props.folder.id
     })
-    setShowMenu(false)
+    closeMenu()
   }
 
   function onArchiveOrRestore() {
@@ -48,11 +54,11 @@ export function Folder(props: {
 
     const message = `Folder has been ${newArchiveState ? "archived" : "restored"}`
     showMessageWithUndo(message, dispatch)
-    setShowMenu(false)
+    closeMenu()
   }
 
   function onAddSection() {
-    const newSection = createNewSection()
+    const newSection = createNewSection("Group title")
     dispatch({
       type: Action.AddBookmarkToFolder,
       folderId: props.folder.id,
@@ -60,12 +66,16 @@ export function Folder(props: {
       item: newSection
     })
 
+    if (props.folder.collapsed) {
+      dispatch({ type: Action.ToggleFolderCollapsed, folderId: props.folder.id })
+    }
+
     dispatch({
       type: Action.UpdateAppState,
       newState: { itemInEdit: newSection.id }
     })
 
-    setShowMenu(false)
+    closeMenu()
   }
 
   function onColorChange(e: any) {
@@ -77,63 +87,116 @@ export function Folder(props: {
   }
 
   function onOpenAll() {
-    props.folder.items.forEach(item => {
-      if (!item.archived) {
-        chrome.tabs.create({ url: item.url, active: false })
-      }
-    })
-
-    setShowMenu(false)
+    openAllInNewTabs(props.folder.items)
+    closeMenu()
   }
 
-  /* restore -column mode*/
-  // function onToggleColumnMode() {
-  //   dispatch({
-  //     type: Action.UpdateFolderColumnMode,
-  //     folderId: props.folder.id,
-  //     twoColumn: !props.folder.twoColumn
-  //   })
-  // }
+  function onOpenAsTabGroup() {
+    openAsTabGroup(props.folder.items, props.folder.title, props.folder.color)
+    closeMenu()
+  }
 
-  /*TODO  get rid of double filtration*/
-  const folderItems = filterItemsBySearch(props.folder.items, props.appState.search)
+  function onToggleCollapsed(e?: React.MouseEvent) {
+    e?.stopPropagation()
+    dispatch({ type: Action.ToggleFolderCollapsed, folderId: props.folder.id })
+    closeMenu()
+  }
+
+  function onDuplicate() {
+    dispatch({ type: Action.DuplicateFolder, folderId: props.folder.id })
+    showMessageWithUndo("Folder has been duplicated", dispatch)
+    closeMenu()
+  }
+
+  function onMoveToSpace(spaceId: number) {
+    const space = props.appState.spaces.find(s => s.id === spaceId)
+    dispatch({ type: Action.MoveFolderToSpace, folderId: props.folder.id, spaceId })
+    showMessageWithUndo(`Folder has been moved to '${space?.title}'`, dispatch)
+    closeMenu()
+  }
+
+  const filtering = isFilteringActive(props.appState)
+  let folderItems = filterItemsBySearch(props.folder.items, props.appState.search)
     .filter(i => canShowArchived(props.appState) || !i.archived)
+  if (props.appState.tagFilter) {
+    folderItems = folderItems.filter(i => i.tags?.includes(props.appState.tagFilter!))
+  }
 
-  const folderIsEmptyDuringSearch = props.appState.search != "" && folderItems.length === 0
+  // hide items of collapsed groups (except during search, so found items are visible)
+  if (!filtering) {
+    let groupCollapsed = false
+    folderItems = folderItems.filter(item => {
+      if (item.isSection) {
+        groupCollapsed = !!item.collapsed
+        return true
+      }
+      return !groupCollapsed
+    })
+  }
 
-  const folderClassName = `folder 
+  const folderIsEmptyDuringSearch = filtering && folderItems.length === 0
+  const collapsed = !!props.folder.collapsed && !filtering
+  const bookmarksCount = props.folder.items.filter(i => !i.isSection && (canShowArchived(props.appState) || !i.archived)).length
+
+  const folderClassName = `folder
   ${props.folder.twoColumn ? "two-column" : ""}
   ${folderIsEmptyDuringSearch ? "folder--empty" : ""}
   ${props.folder.archived ? "archived" : ""}
+  ${collapsed ? "folder--collapsed" : ""}
   `
   const folderBackgroundColor = folderIsEmptyDuringSearch ? EMPTY_FOLDER_COLOR : props.folder.color || DEFAULT_FOLDER_COLOR
+  const otherSpaces = props.appState.spaces.filter(s => s.id !== props.folder.spaceId)
 
   return (
     <div className={folderClassName} data-folder-id={props.folder.id}>
       <h2 style={{ backgroundColor: folderBackgroundColor }} className="draggable-folder" onContextMenu={e => {setShowMenu(!showMenu), e.preventDefault()}}>
         <span className="folder-title">
+          <span className="folder-title__collapse"
+                title={collapsed ? "Expand folder" : "Collapse folder"}
+                onClick={onToggleCollapsed}>{collapsed ? "▸" : "▾"}</span>
           <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}{props.folder.archived ? " [archived]" : ""}</span>
           <span className="folder-title__button" onClick={() => setShowMenu(!showMenu)}>☰</span>
         </span>
 
         {showMenu ? (
-          <DropdownMenu onClose={() => setShowMenu(false)} className={"dropdown-menu--folder"}>
+          <DropdownMenu onClose={closeMenu} className={"dropdown-menu--folder"}>
             <input className="dropdown-menu__button"
                    type="color"
                    onChange={onColorChange}
                    value={props.folder.color || DEFAULT_FOLDER_COLOR}
             />
             <button className="dropdown-menu__button" onClick={onOpenAll}>Open All Tabs</button>
+            <button className="dropdown-menu__button" onClick={onOpenAsTabGroup}>Open as Tab Group</button>
+            <button className="dropdown-menu__button" onClick={() => onToggleCollapsed()}>{props.folder.collapsed ? "Expand" : "Collapse"}</button>
             <button className="dropdown-menu__button" onClick={onEditTitle}>Rename</button>
-            <button className="dropdown-menu__button" onClick={onAddSection}>Add Section</button>
+            <button className="dropdown-menu__button" onClick={onAddSection}>Add Group</button>
+            <button className="dropdown-menu__button" onClick={onDuplicate}>Duplicate</button>
+            {
+              otherSpaces.length > 0
+                ? <button className="dropdown-menu__button" onClick={() => setShowSpaces(!showSpaces)}>Move to Space {showSpaces ? "▴" : "▾"}</button>
+                : null
+            }
+            {
+              showSpaces
+                ? otherSpaces.map(s => <button key={s.id}
+                                               className="dropdown-menu__button dropdown-menu__button--sub"
+                                               onClick={() => onMoveToSpace(s.id)}>→ {s.title}</button>)
+                : null
+            }
             <button className="dropdown-menu__button" onClick={onArchiveOrRestore}>{props.folder.archived ? "Restore" : "Archive"}</button>
-            {/*<button className="dropdown-menu__button" onClick={onToggleColumnMode}>{props.folder.twoColumn ? "Disable two column" : "Enable two column"}</button>*/}
             <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete</button>
           </DropdownMenu>
         ) : null}
       </h2>
       {
-        folderItems.length === 0 && !folderIsEmptyDuringSearch ?
+        collapsed
+          ? <div className="folder-empty-tip folder-collapsed-tip" onClick={() => onToggleCollapsed()}>
+            {bookmarksCount} {bookmarksCount === 1 ? "bookmark" : "bookmarks"} hidden · click to expand
+          </div>
+          : null
+      }
+      {
+        !collapsed && folderItems.length === 0 && !folderIsEmptyDuringSearch ?
           <div className="folder-empty-tip">
             To add bookmark, drop an item form side panel here
           </div>
@@ -142,7 +205,7 @@ export function Folder(props: {
 
       <div className="folder-items-box" data-folder-id={props.folder.id}>
         {
-          folderItems.map(
+          collapsed ? null : folderItems.map(
             (item) => (
               <FolderItem
                 key={item.id}

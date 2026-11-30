@@ -112,7 +112,7 @@ export function hasItemsToHighlight(folders: IFolder[], historyItems: HistoryIte
   return folders.some(f => f.items.some(i => isFolderItemNotUsed(i, historyItems)))
 }
 
-export function filterItemsBySearch<T extends { title?: string, url?: string }>(
+export function filterItemsBySearch<T extends { title?: string, url?: string, tags?: string[] }>(
   list: T[],
   searchValue: string
 ): T[] {
@@ -124,12 +124,13 @@ export function filterItemsBySearch<T extends { title?: string, url?: string }>(
   }
 }
 
-export function isContainsSearch<T extends { title?: string, url?: string }>(
+export function isContainsSearch<T extends { title?: string, url?: string, tags?: string[] }>(
   item: T,
   searchValue: string
 ): boolean {
-  return item.title!.toLowerCase().includes(searchValue)
-    || item.url!.toLowerCase().includes(searchValue)
+  return (item.title ?? "").toLowerCase().includes(searchValue)
+    || (item.url ?? "").toLowerCase().includes(searchValue)
+    || (item.tags ?? []).some(t => ("#" + t).includes(searchValue))
 }
 
 // const irrelecantHosts = [
@@ -402,4 +403,131 @@ export function getCurrentData() {
   const min = String(today.getMinutes()).padStart(2, "0")
   const hours = String(today.getHours()).padStart(2, "0")
   return `${dd} ${mm} at ${hours}:${min}`
+}
+// Items of the group (section) — all bookmarks placed after the section until the next section
+export function getGroupItems(folder: IFolder, sectionId: number): IFolderItem[] {
+  const index = folder.items.findIndex(i => i.id === sectionId)
+  if (index === -1) {
+    return []
+  }
+  const res: IFolderItem[] = []
+  for (let i = index + 1; i < folder.items.length; i++) {
+    if (folder.items[i].isSection) {
+      break
+    }
+    res.push(folder.items[i])
+  }
+  return res
+}
+
+const TAB_GROUP_COLORS: { name: string, rgb: [number, number, number] }[] = [
+  { name: "grey", rgb: [218, 220, 224] },
+  { name: "blue", rgb: [138, 180, 248] },
+  { name: "red", rgb: [242, 139, 130] },
+  { name: "yellow", rgb: [253, 214, 99] },
+  { name: "green", rgb: [129, 201, 149] },
+  { name: "pink", rgb: [255, 139, 203] },
+  { name: "purple", rgb: [197, 138, 249] },
+  { name: "cyan", rgb: [120, 217, 236] },
+  { name: "orange", rgb: [252, 173, 112] }
+]
+
+// find closest Chrome tab group color for folder color
+export function getTabGroupColor(hex: string | undefined): string {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex ?? "")
+  if (!m) {
+    return "grey"
+  }
+  const rgb = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)]
+  const max = Math.max(...rgb), min = Math.min(...rgb)
+  if (max - min < 20) {
+    return "grey"
+  }
+  // compare normalized colors, so pastel colors are matched by hue
+  const norm = (c: number[]) => {
+    const mx = Math.max(...c), mn = Math.min(...c)
+    return c.map(v => (v - mn) / ((mx - mn) || 1))
+  }
+  const target = norm(rgb)
+  let best = "grey"
+  let bestDist = Infinity
+  TAB_GROUP_COLORS.forEach(c => {
+    if (c.name === "grey") {
+      return
+    }
+    const n = norm(c.rgb)
+    const dist = n.reduce((acc, v, i) => acc + (v - target[i]) ** 2, 0)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = c.name
+    }
+  })
+  return best
+}
+
+// Open links as a Chrome Tab Group
+export function openAsTabGroup(items: IFolderItem[], title: string, color?: string) {
+  const urls = items.filter(i => !i.isSection && !i.archived && i.url && !isCustomActionItem(i)).map(i => i.url)
+  if (urls.length === 0) {
+    return
+  }
+  const chromeAny: any = chrome
+  const tabIds: number[] = []
+  let created = 0
+  urls.forEach((url, index) => {
+    chrome.tabs.create({ url, active: false }, (tab) => {
+      tabIds[index] = tab.id!
+      created++
+      if (created === urls.length) {
+        if (!chromeAny.tabs.group) {
+          return // tab groups are not supported in this browser
+        }
+        chromeAny.tabs.group({ tabIds }, (groupId: number) => {
+          if (chromeAny.tabGroups) {
+            chromeAny.tabGroups.update(groupId, { title, color: getTabGroupColor(color), collapsed: false })
+          }
+        })
+      }
+    })
+  })
+}
+
+export function openAllInNewTabs(items: IFolderItem[]) {
+  items.forEach(item => {
+    if (!item.archived && !item.isSection && item.url && !isCustomActionItem(item)) {
+      chrome.tabs.create({ url: item.url, active: false })
+    }
+  })
+}
+
+export function normalizeUrlForComparison(url: string): string {
+  try {
+    const u = new URL(url)
+    u.hash = ""
+    let res = u.toString()
+    if (res.endsWith("/")) {
+      res = res.slice(0, -1)
+    }
+    return res.replace(/^https?:\/\/(www\.)?/, "").toLowerCase()
+  } catch (e) {
+    return url.trim().toLowerCase()
+  }
+}
+
+// returns ids of bookmarks which URL is already present earlier in the given folders
+export function findDuplicateItemIds(folders: IFolder[]): number[] {
+  const seen = new Set<string>()
+  const res: number[] = []
+  folders.forEach(f => f.items.forEach(item => {
+    if (item.isSection || !item.url || isCustomActionItem(item)) {
+      return
+    }
+    const key = normalizeUrlForComparison(item.url)
+    if (seen.has(key)) {
+      res.push(item.id)
+    } else {
+      seen.add(key)
+    }
+  }))
+  return res
 }

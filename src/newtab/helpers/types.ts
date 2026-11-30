@@ -1,3 +1,8 @@
+export interface ISpace {
+  id: number
+  title: string
+}
+
 export interface IFolder {
   id: number
   title: string
@@ -5,6 +10,8 @@ export interface IFolder {
   color?: string
   twoColumn?: boolean
   archived?: boolean
+  spaceId?: number
+  collapsed?: boolean
 }
 
 export interface IFolderItem {
@@ -13,8 +20,21 @@ export interface IFolderItem {
   title: string
   url: string
   archived?: boolean
-  isSection?: boolean
-  inEdit?:boolean
+  isSection?: boolean // a section is the header of a group of bookmarks
+  inEdit?: boolean
+  tags?: string[]
+  collapsed?: boolean // only for sections (groups)
+}
+
+export interface IStickyNote {
+  id: number
+  spaceId: number
+  x: number
+  y: number
+  width: number
+  height: number
+  text: string
+  color: string
 }
 
 // undefined === 'system'

@@ -1,4 +1,4 @@
-import { ColorTheme, IFolder, IFolderItem } from "./helpers/types"
+import { ColorTheme, IFolder, IFolderItem, ISpace, IStickyNote } from "./helpers/types"
 import { applyTheme, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
 import Tab = chrome.tabs.Tab
@@ -42,7 +42,12 @@ export type IAppAchievements = {
 }
 
 export type IAppState = {
-  folders: IFolder[];
+  folders: IFolder[]; // folders of all spaces, see getSpaceFolders()
+  spaces: ISpace[]; // stored
+  currentSpaceId: number; // stored
+  notes: IStickyNote[]; // stored
+  tagFilter: string | undefined;
+  showTagsManager: boolean;
   tabs: Tab[];
   historyItems: HistoryItem[];
   notification: {
@@ -71,6 +76,11 @@ export function setInitAppState(savedState: ISavingAppState): void {
 
 let initState: IAppState = {
   folders: [],
+  spaces: [],
+  currentSpaceId: 0,
+  notes: [],
+  tagFilter: undefined,
+  showTagsManager: false,
   historyItems: [],
   tabs: [],
   notification: { visible: false, message: "" },
@@ -144,6 +154,33 @@ export enum Action {
   DeleteFolderItem = "delete-folder-item",
   AddBookmarkToFolder = "add-bookmark-to-folder",
   UpdateAppState = "update-app-state", // generic way to set simple value into AppState
+
+  // spaces
+  CreateSpace = "create-space",
+  RenameSpace = "rename-space",
+  DeleteSpace = "delete-space",
+  DuplicateSpace = "duplicate-space",
+  MoveSpace = "move-space",
+  SelectSpace = "select-space",
+  MoveFolderToSpace = "move-folder-to-space",
+
+  // folders & groups
+  ToggleFolderCollapsed = "toggle-folder-collapsed",
+  SetAllFoldersCollapsed = "set-all-folders-collapsed",
+  DuplicateFolder = "duplicate-folder",
+  DeleteFolderItems = "delete-folder-items",
+
+  // tags
+  RenameTag = "rename-tag",
+  DeleteTag = "delete-tag",
+
+  // sticky notes
+  CreateNote = "create-note",
+  UpdateNote = "update-note",
+  DeleteNote = "delete-note",
+
+  // import
+  ImportBackup = "import-backup",
 }
 
 export type FoldersAction =
@@ -156,7 +193,7 @@ export type FoldersAction =
 }
   | { type: Action.HideNotification }
   | { type: Action.UpdateSearch; value: string }
-  | { type: Action.InitFolders; folders?: IFolder[], sidebarCollapsed?: boolean, ignoreSaving?: boolean, init?: boolean }
+  | { type: Action.InitFolders; folders?: IFolder[], sidebarCollapsed?: boolean, ignoreSaving?: boolean, init?: boolean, newState?: Partial<IAppState> }
   | {
   type: Action.UpdateTab;
   tabId: number;
@@ -168,7 +205,7 @@ export type FoldersAction =
   | { type: Action.ToggleDarkMode }
   | { type: Action.UpdateShowArchivedItems; value: boolean }
   | { type: Action.UpdateShowNotUsedItems; value: boolean }
-  | { type: Action.CreateFolder; newFolderId?: number, title?: string, items?: IFolderItem[], color?: string }
+  | { type: Action.CreateFolder; newFolderId?: number, title?: string, items?: IFolderItem[], color?: string, spaceId?: number }
   | { type: Action.DeleteFolder; folderId: number }
   | { type: Action.MoveFolder; folderId: number; insertBeforeFolderId: number }
   | { type: Action.UpdateFolderTitle; folderId: number; }
@@ -185,6 +222,8 @@ export type FoldersAction =
   newTitle?: string;
   archived?: boolean;
   url?: string
+  tags?: string[]
+  collapsed?: boolean
 }
   | { type: Action.DeleteFolderItem; itemId: number }
   | {
@@ -195,7 +234,24 @@ export type FoldersAction =
 } | {
   type: Action.UpdateAppState
   newState: Partial<IAppState>
-};
+}
+  | { type: Action.CreateSpace; spaceId: number; title: string }
+  | { type: Action.RenameSpace; spaceId: number; title: string }
+  | { type: Action.DeleteSpace; spaceId: number }
+  | { type: Action.DuplicateSpace; spaceId: number; newSpaceId: number }
+  | { type: Action.MoveSpace; spaceId: number; direction: -1 | 1 }
+  | { type: Action.SelectSpace; spaceId: number }
+  | { type: Action.MoveFolderToSpace; folderId: number; spaceId: number }
+  | { type: Action.ToggleFolderCollapsed; folderId: number }
+  | { type: Action.SetAllFoldersCollapsed; collapsed: boolean }
+  | { type: Action.DuplicateFolder; folderId: number }
+  | { type: Action.DeleteFolderItems; itemIds: number[] }
+  | { type: Action.RenameTag; oldTag: string; newTag: string }
+  | { type: Action.DeleteTag; tag: string }
+  | { type: Action.CreateNote; note: IStickyNote }
+  | { type: Action.UpdateNote; noteId: number; props: Partial<IStickyNote> }
+  | { type: Action.DeleteNote; noteId: number }
+  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] };
 
 export type ActionDispatcher = (action: FoldersAction) => void;
 
@@ -205,6 +261,9 @@ export function stateReducer(state: IAppState, action: FoldersAction): IAppState
   const newState = stateReducer0(state, action)
   console.log("action and newState:", action, newState)
   if (state.folders !== newState.folders
+    || state.spaces !== newState.spaces
+    || state.notes !== newState.notes
+    || state.currentSpaceId !== newState.currentSpaceId
     || state.sidebarCollapsed !== newState.sidebarCollapsed
     || state.colorTheme !== newState.colorTheme
     || state.stat != newState.stat) {
@@ -239,6 +298,9 @@ export const saveStateThrottled = throttle(saveState, 1000)
 
 const savingStateDefaultValues = {
   "folders": [],
+  "spaces": [],
+  "currentSpaceId": 0,
+  "notes": [],
   "sidebarCollapsed": false,
   "colorTheme": 'system',
   "stat": undefined
@@ -324,9 +386,13 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       //   }
       // }
 
+      if (action.newState) { // data synced from another Tabme tab
+        return { ...state, ...action.newState }
+      }
+
       return {
         ...state,
-        folders: action.folders || state.folders,
+        folders: action.folders ? assignFoldersToSpaces(action.folders, state.spaces) : state.folders,
         sidebarCollapsed: typeof action.sidebarCollapsed !== "undefined" ? action.sidebarCollapsed : state.sidebarCollapsed
         // stat
       }
@@ -391,7 +457,8 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
             id: action.newFolderId ?? genUniqId(),
             title: action.title ?? "New folder",
             items: action.items ?? [],
-            color: action.color ?? getRandomHEXColor()
+            color: action.color ?? getRandomHEXColor(),
+            spaceId: action.spaceId ?? state.currentSpaceId
           }
         ]
       }
@@ -475,6 +542,12 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       if (typeof action.url !== "undefined") {
         newProps.url = action.url
       }
+      if (typeof action.tags !== "undefined") {
+        newProps.tags = action.tags
+      }
+      if (typeof action.collapsed !== "undefined") {
+        newProps.collapsed = action.collapsed
+      }
       return {
         ...state,
         folders: updateFolderItem(
@@ -529,6 +602,181 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
     }
 
+    case Action.CreateSpace: {
+      return {
+        ...state,
+        spaces: [...state.spaces, { id: action.spaceId, title: action.title }],
+        currentSpaceId: action.spaceId,
+        tagFilter: undefined
+      }
+    }
+
+    case Action.RenameSpace: {
+      return {
+        ...state,
+        spaces: state.spaces.map(s => s.id === action.spaceId ? { ...s, title: action.title } : s)
+      }
+    }
+
+    case Action.DeleteSpace: {
+      if (state.spaces.length <= 1) {
+        return state // always keep at least one space
+      }
+      const index = state.spaces.findIndex(s => s.id === action.spaceId)
+      const spaces = state.spaces.filter(s => s.id !== action.spaceId)
+      let currentSpaceId = state.currentSpaceId
+      if (currentSpaceId === action.spaceId) {
+        currentSpaceId = spaces[Math.max(0, index - 1)].id
+      }
+      return {
+        ...state,
+        spaces,
+        currentSpaceId,
+        folders: state.folders.filter(f => f.spaceId !== action.spaceId),
+        notes: state.notes.filter(n => n.spaceId !== action.spaceId)
+      }
+    }
+
+    case Action.DuplicateSpace: {
+      const space = state.spaces.find(s => s.id === action.spaceId)
+      if (!space) {
+        return state
+      }
+      const index = state.spaces.indexOf(space)
+      const spaces = [...state.spaces]
+      spaces.splice(index + 1, 0, { id: action.newSpaceId, title: `${space.title} (copy)` })
+      const copiedFolders = state.folders
+        .filter(f => f.spaceId === action.spaceId)
+        .map(f => ({ ...cloneFolder(f), spaceId: action.newSpaceId }))
+      const copiedNotes = state.notes
+        .filter(n => n.spaceId === action.spaceId)
+        .map(n => ({ ...n, id: genUniqId(), spaceId: action.newSpaceId }))
+      return {
+        ...state,
+        spaces,
+        currentSpaceId: action.newSpaceId,
+        folders: [...state.folders, ...copiedFolders],
+        notes: [...state.notes, ...copiedNotes]
+      }
+    }
+
+    case Action.MoveSpace: {
+      const index = state.spaces.findIndex(s => s.id === action.spaceId)
+      const newIndex = index + action.direction
+      if (index < 0 || newIndex < 0 || newIndex >= state.spaces.length) {
+        return state
+      }
+      const spaces = [...state.spaces]
+      const [space] = spaces.splice(index, 1)
+      spaces.splice(newIndex, 0, space)
+      return { ...state, spaces }
+    }
+
+    case Action.SelectSpace: {
+      if (!state.spaces.some(s => s.id === action.spaceId)) {
+        return state
+      }
+      return { ...state, currentSpaceId: action.spaceId, tagFilter: undefined, itemInEdit: undefined }
+    }
+
+    case Action.MoveFolderToSpace: {
+      const folder = state.folders.find(f => f.id === action.folderId)
+      if (!folder) {
+        return state
+      }
+      // move folder to the end of the list so it appears last in the target space
+      return {
+        ...state,
+        folders: [...state.folders.filter(f => f.id !== action.folderId), { ...folder, spaceId: action.spaceId }]
+      }
+    }
+
+    case Action.ToggleFolderCollapsed: {
+      return {
+        ...state,
+        folders: updateFolder(state.folders, action.folderId, (f) => ({ ...f, collapsed: !f.collapsed }))
+      }
+    }
+
+    case Action.SetAllFoldersCollapsed: {
+      return {
+        ...state,
+        folders: state.folders.map(f => f.spaceId === state.currentSpaceId ? { ...f, collapsed: action.collapsed } : f)
+      }
+    }
+
+    case Action.DuplicateFolder: {
+      const index = state.folders.findIndex(f => f.id === action.folderId)
+      if (index === -1) {
+        return state
+      }
+      const original = state.folders[index]
+      const folders = [...state.folders]
+      folders.splice(index + 1, 0, { ...cloneFolder(original), title: `${original.title} (copy)` })
+      return { ...state, folders }
+    }
+
+    case Action.DeleteFolderItems: {
+      const ids = new Set(action.itemIds)
+      return {
+        ...state,
+        folders: state.folders.map(f => f.items.some(i => ids.has(i.id))
+          ? { ...f, items: f.items.filter(i => !ids.has(i.id)) }
+          : f)
+      }
+    }
+
+    case Action.RenameTag: {
+      const newTag = normalizeTag(action.newTag)
+      if (!newTag) {
+        return state
+      }
+      return {
+        ...state,
+        tagFilter: state.tagFilter === action.oldTag ? newTag : state.tagFilter,
+        folders: mapAllItems(state.folders, item => item.tags?.includes(action.oldTag)
+          ? { ...item, tags: uniq(item.tags.map(t => t === action.oldTag ? newTag : t)) }
+          : item)
+      }
+    }
+
+    case Action.DeleteTag: {
+      return {
+        ...state,
+        tagFilter: state.tagFilter === action.tag ? undefined : state.tagFilter,
+        folders: mapAllItems(state.folders, item => item.tags?.includes(action.tag)
+          ? { ...item, tags: item.tags.filter(t => t !== action.tag) }
+          : item)
+      }
+    }
+
+    case Action.CreateNote: {
+      return { ...state, notes: [...state.notes, action.note] }
+    }
+
+    case Action.UpdateNote: {
+      return {
+        ...state,
+        notes: state.notes.map(n => n.id === action.noteId ? { ...n, ...action.props } : n)
+      }
+    }
+
+    case Action.DeleteNote: {
+      return { ...state, notes: state.notes.filter(n => n.id !== action.noteId) }
+    }
+
+    case Action.ImportBackup: {
+      const spaces = action.spaces && action.spaces.length > 0 ? action.spaces : state.spaces
+      return {
+        ...state,
+        spaces,
+        currentSpaceId: spaces.some(s => s.id === state.currentSpaceId) ? state.currentSpaceId : spaces[0].id,
+        folders: assignFoldersToSpaces(action.folders, spaces),
+        notes: action.notes ?? state.notes,
+        tagFilter: undefined
+      }
+    }
+
     default:
       throw new Error("Unknown action")
   }
@@ -571,7 +819,84 @@ function updateFolderItem(
   })
 }
 
+function mapAllItems(folders: IFolder[], fn: (item: IFolderItem) => IFolderItem): IFolder[] {
+  return folders.map(f => {
+    let changed = false
+    const items = f.items.map(i => {
+      const res = fn(i)
+      if (res !== i) {
+        changed = true
+      }
+      return res
+    })
+    return changed ? { ...f, items } : f
+  })
+}
+
+function cloneFolder(folder: IFolder): IFolder {
+  return {
+    ...folder,
+    id: genUniqId(),
+    items: folder.items.map(i => ({ ...i, id: genUniqId() }))
+  }
+}
+
+function uniq<T>(arr: T[]): T[] {
+  return Array.from(new Set(arr))
+}
+
+// folders without (valid) space are placed into the first space
+function assignFoldersToSpaces(folders: IFolder[], spaces: ISpace[]): IFolder[] {
+  if (spaces.length === 0) {
+    return folders
+  }
+  const spaceIds = new Set(spaces.map(s => s.id))
+  return folders.map(f => f.spaceId !== undefined && spaceIds.has(f.spaceId) ? f : { ...f, spaceId: spaces[0].id })
+}
+
+export function normalizeTag(tag: string): string {
+  return tag.trim().replace(/^#+/, "").replace(/\s+/g, "-").toLowerCase()
+}
+
 // UTILS
+
+export function getSpaceFolders(state: Pick<IAppState, "folders" | "currentSpaceId">): IFolder[] {
+  return state.folders.filter(f => f.spaceId === state.currentSpaceId)
+}
+
+export function getCurrentSpace(state: IAppState): ISpace | undefined {
+  return state.spaces.find(s => s.id === state.currentSpaceId)
+}
+
+export function getAllTags(folders: IFolder[]): { tag: string, count: number }[] {
+  const counts = new Map<string, number>()
+  folders.forEach(f => f.items.forEach(i => i.tags?.forEach(t => counts.set(t, (counts.get(t) ?? 0) + 1))))
+  return Array.from(counts.entries())
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => a.tag.localeCompare(b.tag))
+}
+
+// Make sure the state has at least one space and every folder belongs to an existing space.
+// Used for migrating data from versions without spaces.
+export function migrateSpaces(state: { folders: IFolder[], spaces: ISpace[], currentSpaceId: number, notes: IStickyNote[] }): void {
+  if (!Array.isArray(state.spaces) || state.spaces.length === 0) {
+    state.spaces = [{ id: genUniqId(), title: "My space" }]
+  }
+  if (!Array.isArray(state.folders)) {
+    state.folders = []
+  }
+  if (!Array.isArray(state.notes)) {
+    state.notes = []
+  }
+  state.folders = assignFoldersToSpaces(state.folders, state.spaces)
+  if (!state.spaces.some(s => s.id === state.currentSpaceId)) {
+    state.currentSpaceId = state.spaces[0].id
+  }
+}
+
+export function isFilteringActive(appState: IAppState): boolean {
+  return appState.search !== "" || appState.tagFilter !== undefined
+}
 
 export function getFolderById(state: IAppState, folderId: number): IFolder | undefined {
   return state.folders.find(f => f.id === folderId)

@@ -5,7 +5,26 @@ import { SidebarHistory } from "./SidebarHistory"
 import { SidebarOpenTabs } from "./SidebarOpenTabs"
 import Tab = chrome.tabs.Tab
 import { isTabmeTab } from "../helpers/isTabmeTab"
-import { convertTabToItem, getCurrentData } from "../helpers/utils"
+import { convertTabToItem, createNewSection, getCurrentData } from "../helpers/utils"
+import { IFolderItem } from "../helpers/types"
+
+function getGroupId(tab: Tab): number {
+  const groupId = (tab as any).groupId
+  return typeof groupId === "number" ? groupId : -1
+}
+
+function getTabGroupTitles(callback: (titles: { [groupId: number]: string }) => void) {
+  const chromeAny: any = chrome
+  if (!chromeAny.tabGroups) {
+    callback({})
+    return
+  }
+  chromeAny.tabGroups.query({}, (groups: { id: number, title?: string }[]) => {
+    const res: { [groupId: number]: string } = {}
+    ;(groups || []).forEach(g => res[g.id] = g.title || "")
+    callback(res)
+  })
+}
 
 export function Sidebar(props: {
   appState: IAppState;
@@ -84,14 +103,23 @@ const ShelveButton = (props: { tabs: Tab[] }) => {
       })
 
       const folderTitle = `Shelved on ${getCurrentData()}`
-      const folderId = createFolder(dispatch, folderTitle, "All Tabs has been shelved")
-      tabsToShelve.forEach((tab) => {
-        const item = convertTabToItem(tab)
-        dispatch({
-          type: Action.AddBookmarkToFolder,
-          folderId,
-          itemIdInsertAfter: undefined,
-          item
+      getTabGroupTitles((groupTitles) => {
+        const folderId = createFolder(dispatch, folderTitle, "All Tabs has been shelved")
+        // tabs from Chrome tab groups are saved as groups (sections) of the folder
+        const ungrouped = tabsToShelve.filter(t => getGroupId(t) === -1)
+        const groupIds = Array.from(new Set(tabsToShelve.map(getGroupId).filter(id => id !== -1)))
+        const items: IFolderItem[] = ungrouped.map(convertTabToItem)
+        groupIds.forEach(groupId => {
+          items.push(createNewSection(groupTitles[groupId] || "Tab group"))
+          items.push(...tabsToShelve.filter(t => getGroupId(t) === groupId).map(convertTabToItem))
+        })
+        items.forEach(item => {
+          dispatch({
+            type: Action.AddBookmarkToFolder,
+            folderId,
+            itemIdInsertAfter: undefined,
+            item
+          })
         })
       })
     })

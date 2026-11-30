@@ -1,12 +1,20 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
-import { blurSearch, findItemById, hasArchivedItems, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
-import { Action, DispatchContext, executeCustomAction, IAppState } from "../state"
+import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasArchivedItems, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
+import { Action, DispatchContext, executeCustomAction, getCurrentSpace, getSpaceFolders, IAppState, isFilteringActive } from "../state"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
-import { createFolder, getCanDragChecker, showMessage } from "../helpers/actions"
+import { createFolder, getCanDragChecker, showMessage, showMessageWithUndo } from "../helpers/actions"
 import { clearPressedKeys } from "../helpers/keyboardManager"
 import { Folder } from "./Folder"
 import { DropdownMenu } from "./DropdownMenu"
+import { SpacesBar } from "./SpacesBar"
+import { TagsManager } from "./TagsManager"
+import { createStickyNote, StickyNotes } from "./StickyNotes"
+import {
+  downloadFile, exportAsCSV, exportAsHTML, exportAsJSON, exportAsTXT, getExportFileName, ImportedFolder, isBackupData,
+  parseCSVBookmarks, parseHTMLBookmarks, parseTXTBookmarks, readFileAsText
+} from "../helpers/importExport"
+import { IFolder } from "../helpers/types"
 
 export function Bookmarks(props: {
   appState: IAppState;
@@ -14,6 +22,7 @@ export function Bookmarks(props: {
 
   const { dispatch } = useContext(DispatchContext)
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
+  const [exportMenuVisibility, setExportMenuVisibility] = useState<boolean>(false)
   const [mouseDownEvent, setMouseDownEvent] = useState<React.MouseEvent | undefined>(undefined)
 
   const fileInput = useRef(null)
@@ -81,7 +90,7 @@ export function Bookmarks(props: {
         }
       }
 
-      const canDrag = getCanDragChecker(props.appState.search, dispatch)
+      const canDrag = getCanDragChecker(props.appState.search || (props.appState.tagFilter ? "#" + props.appState.tagFilter : ""), dispatch)
       return bindDADItemEffect(mouseDownEvent,
         {
           isFolderItem: true,
@@ -120,8 +129,10 @@ export function Bookmarks(props: {
     })
   }
 
+  const spaceFolders = getSpaceFolders(props.appState)
+
   function onToggleHidden() {
-    if (hasArchivedItems(props.appState.folders)) {
+    if (hasArchivedItems(spaceFolders)) {
       dispatch({ type: Action.UpdateShowArchivedItems, value: !props.appState.showArchived })
       const message = !props.appState.showArchived ? "Archived items are visible" : "Archived items are hidden"
       showMessage(message, dispatch)
@@ -131,7 +142,7 @@ export function Bookmarks(props: {
   }
 
   function onToggleNotUsed() {
-    if (hasItemsToHighlight(props.appState.folders, props.appState.historyItems)) {
+    if (hasItemsToHighlight(spaceFolders, props.appState.historyItems)) {
       dispatch({ type: Action.UpdateShowNotUsedItems, value: !props.appState.showNotUsed })
       const message = !props.appState.showNotUsed ? "Unused items for the past 60 days are highlighted" : "Highlighting canceled"
       showMessage(message, dispatch)
@@ -142,33 +153,168 @@ export function Bookmarks(props: {
 
   function onToggleMore() {
     setMoreButtonsVisibility(!moreButtonsVisibility)
+    setExportMenuVisibility(false)
   }
 
-  function onToggleExport() {
-    downloadObjectAsJson(props.appState.folders, "tabme_backup")
+  function closeSettings() {
+    setMoreButtonsVisibility(false)
+    setExportMenuVisibility(false)
   }
 
-  function downloadObjectAsJson(exportObj: any, exportName: string) {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportObj))
-    const downloadAnchorNode = document.createElement("a")
-    downloadAnchorNode.setAttribute("href", dataStr)
-    downloadAnchorNode.setAttribute("download", exportName + ".json")
-    document.body.appendChild(downloadAnchorNode) // required for firefox
-    downloadAnchorNode.click()
-    downloadAnchorNode.remove()
+  // ---- export ----
+
+  function onExport(format: "json" | "html" | "csv" | "txt") {
+    const { spaces, folders, notes } = props.appState
+    switch (format) {
+      case "json":
+        downloadFile(exportAsJSON(spaces, folders, notes), getExportFileName("json"), "application/json")
+        break
+      case "html":
+        downloadFile(exportAsHTML(spaces, folders), getExportFileName("html"), "text/html")
+        break
+      case "csv":
+        downloadFile(exportAsCSV(spaces, folders), getExportFileName("csv"), "text/csv")
+        break
+      case "txt":
+        downloadFile(exportAsTXT(spaces, folders), getExportFileName("txt"), "text/plain")
+        break
+    }
+    closeSettings()
   }
 
-  function onToggleImport(event: any) {
-    const file = event.target.files[0]
-    const fr = new FileReader()
-    fr.onload = receivedText
-    fr.readAsText(file)
+  // ---- import ----
+
+  function onImportFileClick() {
+    closeSettings()
+    ;(fileInput.current as HTMLInputElement | null)?.click()
   }
 
-  function receivedText(e: any) {
-    let lines = e.target.result
-    const loadedState = JSON.parse(lines)
-    dispatch({ type: Action.InitFolders, folders: loadedState })
+  async function onImportFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = "" // allow to import the same file again
+    if (!file) {
+      return
+    }
+    try {
+      const text = await readFileAsText(file)
+      const name = file.name.toLowerCase()
+      if (name.endsWith(".json")) {
+        importJSON(text)
+      } else if (name.endsWith(".csv")) {
+        addImportedFolders(parseCSVBookmarks(text), "CSV bookmarks imported")
+      } else if (name.endsWith(".txt")) {
+        addImportedFolders(parseTXTBookmarks(text), "TXT bookmarks imported")
+      } else if (name.endsWith(".html") || name.endsWith(".htm") || /<dl|<a\s/i.test(text)) {
+        addImportedFolders(parseHTMLBookmarks(text), "HTML bookmarks imported")
+      } else {
+        addImportedFolders(parseTXTBookmarks(text), "Bookmarks imported")
+      }
+    } catch (e) {
+      console.error(e)
+      showMessage("Failed to import the file", dispatch)
+    }
+  }
+
+  function importJSON(text: string) {
+    const data = JSON.parse(text)
+    let folders: IFolder[]
+    if (Array.isArray(data)) { // backup of old versions (only folders)
+      folders = data
+    } else if (isBackupData(data)) {
+      folders = data.folders
+    } else {
+      showMessage("Unknown backup format", dispatch)
+      return
+    }
+    if (!confirm("Replace all current spaces, folders and notes with the data from the backup? You can undo it right after importing.")) {
+      return
+    }
+    if (isBackupData(data) && Array.isArray(data.spaces) && data.spaces.length > 0) {
+      dispatch({ type: Action.ImportBackup, folders, spaces: data.spaces, notes: data.notes ?? [] })
+    } else {
+      // old backup: put all folders into the current space
+      dispatch({
+        type: Action.ImportBackup,
+        folders: folders.map(f => ({ ...f, spaceId: props.appState.currentSpaceId })),
+        notes: props.appState.notes.filter(n => n.spaceId !== props.appState.currentSpaceId)
+      })
+    }
+    showMessageWithUndo("Backup has been imported", dispatch)
+  }
+
+  function addImportedFolders(folders: ImportedFolder[], message: string) {
+    const nonEmpty = folders.filter(f => f.items.length > 0)
+    if (nonEmpty.length === 0) {
+      showMessage("No bookmarks found in the file", dispatch)
+      return
+    }
+    nonEmpty.forEach(f => {
+      dispatch({ type: Action.CreateFolder, newFolderId: genUniqId(), title: f.title, items: f.items, color: getRandomHEXColor() })
+    })
+    const count = nonEmpty.reduce((acc, f) => acc + f.items.filter(i => !i.isSection).length, 0)
+    showMessage(`${message}: ${count} bookmark(s) in ${nonEmpty.length} folder(s)`, dispatch)
+  }
+
+  // ---- other settings ----
+
+  function onRemoveDuplicates() {
+    closeSettings()
+    const ids = findDuplicateItemIds(spaceFolders)
+    if (ids.length === 0) {
+      showMessage("No duplicate bookmarks found in this space", dispatch)
+      return
+    }
+    dispatch({ type: Action.DeleteFolderItems, itemIds: ids })
+    showMessageWithUndo(`${ids.length} duplicate bookmark(s) removed`, dispatch)
+  }
+
+  function onCollapseAll(collapsed: boolean) {
+    closeSettings()
+    dispatch({ type: Action.SetAllFoldersCollapsed, collapsed })
+  }
+
+  function onAddNote() {
+    closeSettings()
+    createStickyNote(props.appState, dispatch)
+  }
+
+  function onBoardDoubleClick(e: React.MouseEvent) {
+    // double click on empty area of the board creates a sticky note
+    if (e.target !== e.currentTarget) {
+      return
+    }
+    const el = e.currentTarget as HTMLElement
+    const rect = el.getBoundingClientRect()
+    createStickyNote(props.appState, dispatch, e.clientX - rect.left + el.scrollLeft - 20, e.clientY - rect.top + el.scrollTop - 12)
+  }
+
+  function onManageTags() {
+    closeSettings()
+    dispatch({ type: Action.UpdateAppState, newState: { showTagsManager: true } })
+  }
+
+  function onClearTagFilter() {
+    dispatch({ type: Action.UpdateAppState, newState: { tagFilter: undefined } })
+  }
+
+  function onShowShortcuts() {
+    closeSettings()
+    alert([
+      "Keyboard shortcuts",
+      "",
+      "Inside Tabme:",
+      "  Start typing — search",
+      "  Ctrl/Cmd + K or / — focus search",
+      "  Esc — clear search and tag filter",
+      "  Alt + 1…9 — switch space",
+      "  Alt + N — add sticky note",
+      "  Double-click empty area — add sticky note",
+      "",
+      "In the browser (change at chrome://extensions/shortcuts):",
+      "  Alt + T — open Tabme popup",
+      "  Alt + Y — open Tabme side panel",
+      "  Alt + U — open Tabme dashboard"
+    ].join("\n"))
   }
 
   function onSearchChange(event: React.ChangeEvent) {
@@ -206,7 +352,9 @@ export function Bookmarks(props: {
     toggleModeText = "Light Color Theme"
   }
 
-  const folders = props.appState.showArchived ? props.appState.folders : props.appState.folders.filter(f => !f.archived)
+  const folders = props.appState.showArchived ? spaceFolders : spaceFolders.filter(f => !f.archived)
+  const allCollapsed = spaceFolders.length > 0 && spaceFolders.every(f => f.collapsed)
+  const currentSpace = getCurrentSpace(props.appState)
 
   return (
     <div className="bookmarks-box">
@@ -216,7 +364,7 @@ export function Bookmarks(props: {
             className="search"
             autoFocus={true}
             type="text"
-            placeholder="Search in Tabme"
+            placeholder={currentSpace && props.appState.spaces.length > 1 ? `Search in ${currentSpace.title}` : "Search in Tabme"}
             value={props.appState.search}
             onChange={onSearchChange}
           />
@@ -226,35 +374,54 @@ export function Bookmarks(props: {
             ? <button className={"btn__clear-search"} onClick={onClearSearch}>✕</button>
             : null
         }
-        {/*<div className="toolbar-buttons" style={{marginRight: "auto"}}>*/}
-        {/*  <button className={"btn__setting"}>+ folder</button>*/}
-        {/*  <button className={"btn__setting"}>+ note </button>*/}
-        {/*</div>*/}
+        <SpacesBar appState={props.appState}/>
 
         <div className="menu-buttons">
           {
+            props.appState.tagFilter
+              ? <button className="btn__setting btn__setting--active btn__tag-filter"
+                        title="Clear tag filter"
+                        onClick={onClearTagFilter}>#{props.appState.tagFilter} ✕</button>
+              : null
+          }
+          {
             props.appState.devMode ?
               <>
-                <button className={"btn__setting"} onClick={onToggleExport}>Export</button>
-                <div className="file-input-container">
-                  <button className={"btn__setting"}>Import</button>
-                  <input type="file" accept=".json" className="hidden-file-input" ref={fileInput} onChange={onToggleImport}/>
-                </div>
+                <button className={"btn__setting"} onClick={() => onExport("json")}>Export</button>
+                <button className={"btn__setting"} onClick={onImportFileClick}>Import</button>
               </>
               : null
           }
+          <input type="file"
+                 accept=".json,.html,.htm,.csv,.txt"
+                 style={{ display: "none" }}
+                 ref={fileInput}
+                 onChange={onImportFile}/>
           <button className={`btn__setting ${props.appState.showArchived ? "btn__setting--active" : ""}`}
                   onClick={onToggleHidden}>{props.appState.showArchived ? "Hide archived" : "Show archived"}</button>
           <button className={`btn__setting ${moreButtonsVisibility ? "btn__setting--active" : ""}`}
                   onClick={onToggleMore}>{moreButtonsVisibility ? "Hide settings" : "Settings"}</button>
           {moreButtonsVisibility ? (
-            <DropdownMenu onClose={onToggleMore} className={"dropdown-menu--settings"}>
+            <DropdownMenu onClose={closeSettings} className={"dropdown-menu--settings"}>
+              <button className="dropdown-menu__button" onClick={onAddNote}>Add sticky note</button>
+              <button className="dropdown-menu__button" onClick={() => onCollapseAll(!allCollapsed)}>{allCollapsed ? "Expand all folders" : "Collapse all folders"}</button>
+              <button className="dropdown-menu__button" onClick={onManageTags}>Manage tags</button>
+              <button className="dropdown-menu__button" onClick={onRemoveDuplicates}>Remove duplicate bookmarks</button>
+              <div className="dropdown-menu__separator"/>
               <button className="dropdown-menu__button" onClick={onToggleNotUsed}>
                 {props.appState.showNotUsed ? "Unhighlight not used" : "Highlight not used"}
               </button>
               <button className="dropdown-menu__button" onClick={onToggleMode}>{toggleModeText}</button>
-              <button className="dropdown-menu__button" onClick={onImportExistingBookmarks}>Import bookmarks</button>
+              <button className="dropdown-menu__button" onClick={onImportExistingBookmarks}>Import browser bookmarks</button>
+              <button className="dropdown-menu__button" onClick={onImportFileClick}>Import from file (HTML, CSV, TXT, JSON)</button>
+              <button className="dropdown-menu__button" onClick={() => setExportMenuVisibility(!exportMenuVisibility)}>Export {exportMenuVisibility ? "▴" : "▾"}</button>
+              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("json")}>Full backup (JSON)</button> : null}
+              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("html")}>Bookmarks file (HTML)</button> : null}
+              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("csv")}>Spreadsheet (CSV)</button> : null}
+              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("txt")}>List of URLs (TXT)</button> : null}
+              <div className="dropdown-menu__separator"/>
               <button className="dropdown-menu__button" onClick={onAdvanced}>Advanced mode</button>
+              <button className="dropdown-menu__button" onClick={onShowShortcuts}>Keyboard shortcuts</button>
               <button className="dropdown-menu__button" onClick={onHowToUse}>Guide: How to use</button>
               <button className="dropdown-menu__button" onClick={onReportBug}>Report issue</button>
             </DropdownMenu>
@@ -262,7 +429,7 @@ export function Bookmarks(props: {
         </div>
       </div>
 
-      <div className="bookmarks" onMouseDown={onMouseDown}>
+      <div className="bookmarks" onMouseDown={onMouseDown} onDoubleClick={onBoardDoubleClick}>
 
         {folders.map((folder) => (
           <Folder
@@ -273,7 +440,7 @@ export function Bookmarks(props: {
         ))}
 
         {
-          props.appState.search === ""
+          !isFilteringActive(props.appState)
             ? (
               <div className="folder folder--new">
                 <h2 onClick={onCreateFolder}>New folder <span>+ Click to add</span></h2>
@@ -283,7 +450,9 @@ export function Bookmarks(props: {
             : null
         }
 
+        <StickyNotes appState={props.appState}/>
       </div>
+      {props.appState.showTagsManager ? <TagsManager appState={props.appState}/> : null}
     </div>
   )
 }

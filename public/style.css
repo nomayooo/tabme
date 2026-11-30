@@ -1039,3 +1039,285 @@ body.dragging * {
         background-color: var(--colors-blue-100);
     }
 }
+/* ------------------------------------------------------------------ */
+/* Spaces */
+.spaces-bar {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    margin-left: 40px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.spaces-bar .btn__setting {
+    flex-shrink: 0;
+}
+
+.btn__space {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.btn__space-menu {
+    display: inline-block;
+    margin-left: 6px;
+    margin-right: -6px;
+    font-size: 12px;
+    color: var(--colors-gray-700);
+    visibility: hidden;
+}
+
+.btn__space:hover .btn__space-menu,
+.btn__space.btn__setting--active .btn__space-menu {
+    visibility: visible;
+}
+
+.btn__space-add {
+    font-size: 20px;
+    padding: 6px 12px;
+}
+
+.dropdown-menu--space {
+    position: fixed;
+}
+
+.dropdown-menu__separator {
+    height: 1px;
+    margin: 4px 0;
+    background-color: var(--border-color);
+}
+
+.dropdown-menu__button--sub {
+    padding-left: 24px;
+    font-size: 14px;
+}
+
+.btn__tag-filter {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Collapsible folders and groups */
+.folder .folder-title__collapse {
+    display: inline-block;
+    width: 18px;
+    margin-left: -4px;
+    color: rgba(5, 0, 56, 0.6);
+    font-size: 14px;
+}
+
+.folder .folder-title__collapse:hover {
+    color: rgb(5, 0, 56);
+}
+
+.folder-collapsed-tip {
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.folder-collapsed-tip:hover {
+    text-decoration: underline;
+}
+
+.folder--collapsed .folder-items-box {
+    padding-bottom: 20px;
+}
+
+.folder-item__group-toggle {
+    display: inline-block;
+    width: 18px;
+    margin-left: -2px;
+    font-size: 16px;
+    line-height: 30px;
+    color: var(--colors-gray-700);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.folder-item__group-toggle:hover {
+    color: var(--main-text-color);
+}
+
+/* Tags */
+.folder-item__tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px;
+    margin-left: 4px;
+    max-width: 45%;
+}
+
+.folder-item__tag {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 6px;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+    color: var(--colors-blue-800);
+    background-color: var(--colors-blue-100);
+    cursor: pointer;
+}
+
+.folder-item__tag:hover,
+.folder-item__tag.active {
+    background-color: var(--colors-blue-200);
+}
+
+.folder-item:hover .folder-item__tag {
+    text-decoration: none;
+}
+
+/* Modal (tags manager) */
+.notification-box {
+    z-index: 50;
+}
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 80px;
+    background-color: rgba(0, 0, 0, 0.3);
+}
+
+.modal {
+    position: relative;
+    width: 520px;
+    max-width: calc(100% - 32px);
+    max-height: calc(100% - 160px);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 20px 24px;
+    border-radius: 8px;
+    background-color: var(--background-color);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 12px 0 rgba(30, 30, 30, 0.2);
+    font-family: system-ui, sans-serif;
+}
+
+.modal h2 {
+    margin-top: 0;
+}
+
+.modal__close {
+    position: absolute;
+    top: 16px;
+    right: 20px;
+    cursor: pointer;
+    font-size: 18px;
+}
+
+.modal__tip {
+    font-size: 14px;
+    color: var(--colors-gray-700);
+}
+
+.tags-list__row {
+    display: flex;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.tags-list__tag {
+    font-size: 14px;
+    line-height: 24px;
+}
+
+.tags-list__count {
+    flex-grow: 1;
+    margin-left: 12px;
+    font-size: 14px;
+    color: var(--colors-gray-700);
+}
+
+.btn__setting.btn__small {
+    height: 30px;
+    padding: 4px 10px;
+    font-size: 14px;
+}
+
+/* Sticky notes */
+.bookmarks {
+    /* fill the whole board, so empty area can be double-clicked to add a note */
+    height: calc(100% - 68px);
+}
+
+.sticky-note {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    min-width: 120px;
+    min-height: 80px;
+    box-sizing: border-box;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(30, 30, 30, 0.25);
+    resize: both;
+    overflow: hidden;
+    color: rgb(5, 0, 56);
+}
+
+.sticky-note__header {
+    display: flex;
+    justify-content: flex-end;
+    height: 22px;
+    padding: 0 4px;
+    cursor: grab;
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.sticky-note__action {
+    padding: 0 4px;
+    font-size: 13px;
+    line-height: 22px;
+    cursor: pointer;
+    opacity: 0;
+    color: rgba(5, 0, 56, 0.6);
+}
+
+.sticky-note:hover .sticky-note__action {
+    opacity: 1;
+}
+
+.sticky-note__action:hover {
+    color: rgb(5, 0, 56);
+}
+
+.sticky-note__colors {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    background-color: rgba(255, 255, 255, 0.6);
+}
+
+.sticky-note__color {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.2);
+    cursor: pointer;
+}
+
+.sticky-note__text {
+    flex-grow: 1;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px;
+    border: none;
+    outline: none;
+    resize: none;
+    background-color: transparent;
+    color: rgb(5, 0, 56);
+    font-family: system-ui, sans-serif;
+    font-size: 14px;
+}

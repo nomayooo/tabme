@@ -1,7 +1,7 @@
 import React from "react"
 import ReactDOM from "react-dom"
 import { initKeyboardManager } from "./helpers/keyboardManager"
-import { getStateFromLS, ISavingAppState, saveStateThrottled, setInitAppState } from "./state"
+import { getStateFromLS, ISavingAppState, migrateSpaces, saveStateThrottled, setInitAppState } from "./state"
 import { App } from "./components/App"
 import { applyTheme } from "./helpers/utils"
 
@@ -42,6 +42,9 @@ function preprocessLoadedState(state: ISavingAppState): void {
   }
 
   applyTheme(state.colorTheme)
+
+  // versions before 1.10 had no spaces: put all existing folders into the first space
+  migrateSpaces(state)
 
   // save updated stat in state
   saveStateThrottled(state)
