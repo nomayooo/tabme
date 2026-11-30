@@ -1,10 +1,10 @@
 import React, { useContext, useState } from "react"
 import { InlineInput } from "./InlineInput"
 import { IFolder } from "../helpers/types"
-import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, canShowArchived, DispatchContext, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
-import { showMessageWithUndo } from "../helpers/actions"
+import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
 
 export function Folder(props: {
@@ -95,12 +95,24 @@ export function Folder(props: {
     closeMenu()
   }
 
-  function onColorChange(e: any) {
+  function onColorChange(color: string) {
     dispatch({
       type: Action.UpdateFolderColor,
       folderId: props.folder.id,
-      color: e.target.value
+      color
     })
+  }
+
+  function onOpenInNewWindow() {
+    const urls = props.folder.items
+      .filter(i => !i.isSection && !i.archived && i.url && !isCustomActionItem(i))
+      .map(i => i.url)
+    if (urls.length > 0) {
+      chrome.windows.create({ url: urls, focused: true })
+    } else {
+      showMessage("There are no links to open", dispatch)
+    }
+    closeMenu()
   }
 
   function onOpenAll() {
@@ -163,6 +175,7 @@ export function Folder(props: {
   `
   const folderBackgroundColor = folderIsEmptyDuringSearch ? EMPTY_FOLDER_COLOR : props.folder.color || DEFAULT_FOLDER_COLOR
   const otherSpaces = props.appState.spaces.filter(s => s.id !== props.folder.spaceId)
+  const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
   return (
     <div className={folderClassName} data-folder-id={props.folder.id}>
@@ -185,20 +198,33 @@ export function Folder(props: {
 
         {showMenu ? (
           <DropdownMenu onClose={closeMenu} className={"dropdown-menu--folder"}>
-            <input className="dropdown-menu__button"
-                   type="color"
-                   onChange={onColorChange}
-                   value={props.folder.color || DEFAULT_FOLDER_COLOR}
-            />
-            <button className="dropdown-menu__button" onClick={onOpenAll}>Open All Tabs</button>
-            <button className="dropdown-menu__button" onClick={onOpenAsTabGroup}>Open as Tab Group</button>
-            <button className="dropdown-menu__button" onClick={() => onToggleCollapsed()}>{props.folder.collapsed ? "Expand" : "Collapse"}</button>
+            <div className="color-swatches">
+              {FOLDER_COLORS.map(color => (
+                <span key={color}
+                      className={`color-swatch ${props.folder.color === color ? "color-swatch--selected" : ""}`}
+                      style={{ backgroundColor: color }}
+                      title={color}
+                      onClick={() => onColorChange(color)}/>
+              ))}
+              <label className={`color-swatch color-swatch--custom ${isCustomColor ? "color-swatch--selected" : ""}`}
+                     title="Pick any color">
+                <input type="color"
+                       value={props.folder.color || DEFAULT_FOLDER_COLOR}
+                       onChange={e => onColorChange(e.target.value)}/>
+              </label>
+            </div>
+            <button className="dropdown-menu__button" onClick={onAddSection}>+ Add group</button>
+            <div className="dropdown-menu__separator"/>
+            <button className="dropdown-menu__button" onClick={onOpenAll}>Open All</button>
+            <button className="dropdown-menu__button" onClick={onOpenInNewWindow}>Open in New Window</button>
             <button className="dropdown-menu__button" onClick={onEditTitle}>Rename</button>
-            <button className="dropdown-menu__button" onClick={onAddSection}>Add Group</button>
             <button className="dropdown-menu__button" onClick={onDuplicate}>Duplicate</button>
+            <div className="dropdown-menu__separator"/>
+            <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={onOpenAsTabGroup}>Open as Tab Group</button>
+            <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => onToggleCollapsed()}>{props.folder.collapsed ? "Expand" : "Collapse"}</button>
             {
               otherSpaces.length > 0
-                ? <button className="dropdown-menu__button" onClick={() => setShowSpaces(!showSpaces)}>Move to Space {showSpaces ? "▴" : "▾"}</button>
+                ? <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => setShowSpaces(!showSpaces)}>Move to Space {showSpaces ? "▴" : "▾"}</button>
                 : null
             }
             {
@@ -208,7 +234,8 @@ export function Folder(props: {
                                                onClick={() => onMoveToSpace(s.id)}>→ {s.title}</button>)
                 : null
             }
-            <button className="dropdown-menu__button" onClick={onArchiveOrRestore}>{props.folder.archived ? "Restore" : "Archive"}</button>
+            <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={onArchiveOrRestore}>{props.folder.archived ? "Restore" : "Archive"}</button>
+            <div className="dropdown-menu__separator"/>
             <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete</button>
           </DropdownMenu>
         ) : null}
@@ -245,4 +272,15 @@ export function Folder(props: {
     </div>
   )
 }
+
+// default colors in the folder menu, any other color can be picked with the color picker
+export const FOLDER_COLORS = [
+  "#7fe3d4", // teal
+  "#9be6a4", // green
+  "#cfb2f7", // purple
+  "#a9d4f8", // blue
+  "#f5737f", // red
+  "#fde57a", // yellow
+  "#fbb453" // orange
+]
 

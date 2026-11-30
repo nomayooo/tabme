@@ -278,6 +278,13 @@ function EditableTitle(p: {
     }
   }, [p.inEdit, title])
 
+  useEffect(() => {
+    // select the whole title when editing starts, so typing replaces it
+    if (p.inEdit && textareaRef.current) {
+      textareaRef.current.select()
+    }
+  }, [p.inEdit])
+
   function handleTitleChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
     setTitle(event.target.value)
   }
