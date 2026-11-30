@@ -123,9 +123,10 @@ export function Bookmarks(props: {
 
   function onCreateFolder() {
     const folderId = createFolder(dispatch)
+    // the title of the new folder is typed inline, see Folder.tsx
     dispatch({
-      type: Action.UpdateFolderTitle,
-      folderId: folderId
+      type: Action.UpdateAppState,
+      newState: { itemInEdit: folderId }
     })
   }
 

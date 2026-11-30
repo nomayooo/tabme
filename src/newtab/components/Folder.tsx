@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react"
+import React, { useContext, useLayoutEffect, useRef, useState } from "react"
 import { IFolder } from "../helpers/types"
 import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, canShowArchived, DispatchContext, IAppState, isFilteringActive } from "../state"
@@ -38,10 +38,26 @@ export function Folder(props: {
 
   function onEditTitle() {
     dispatch({
-      type: Action.UpdateFolderTitle,
-      folderId: props.folder.id
+      type: Action.UpdateAppState,
+      newState: { itemInEdit: props.folder.id }
     })
     closeMenu()
+  }
+
+  function onSaveTitle(title: string) {
+    dispatch({
+      type: Action.UpdateFolderTitle,
+      folderId: props.folder.id,
+      title
+    })
+    onStopEditingTitle()
+  }
+
+  function onStopEditingTitle() {
+    dispatch({
+      type: Action.UpdateAppState,
+      newState: { itemInEdit: undefined }
+    })
   }
 
   function onArchiveOrRestore() {
@@ -154,7 +170,11 @@ export function Folder(props: {
           <span className="folder-title__collapse"
                 title={collapsed ? "Expand folder" : "Collapse folder"}
                 onClick={onToggleCollapsed}>{collapsed ? "▸" : "▾"}</span>
-          <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}{props.folder.archived ? " [archived]" : ""}</span>
+          {
+            props.appState.itemInEdit === props.folder.id
+              ? <FolderTitleInput title={props.folder.title} onSave={onSaveTitle} onCancel={onStopEditingTitle}/>
+              : <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}{props.folder.archived ? " [archived]" : ""}</span>
+          }
           <span className="folder-title__button" onClick={() => setShowMenu(!showMenu)}>☰</span>
         </span>
 
@@ -219,4 +239,58 @@ export function Folder(props: {
       </div>
     </div>
   )
+}
+
+function FolderTitleInput(props: {
+  title: string
+  onSave: (title: string) => void
+  onCancel: () => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState(props.title)
+  const finished = useRef(false)
+
+  useLayoutEffect(() => {
+    // focus and select the whole title right after rendering, so typing replaces it.
+    // Focusing is repeated after the current event is handled, in case the event
+    // that opened the editor (e.g. click in the folder menu) moves the focus.
+    const focus = () => {
+      if (inputRef.current && document.activeElement !== inputRef.current) {
+        inputRef.current.focus()
+        inputRef.current.select()
+      }
+    }
+    focus()
+    const timeout = window.setTimeout(focus, 0)
+    return () => window.clearTimeout(timeout)
+  }, [])
+
+  function save() {
+    if (!finished.current) {
+      finished.current = true
+      props.onSave(value)
+    }
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    e.stopPropagation()
+    if (e.key === "Enter") {
+      e.preventDefault()
+      save()
+    } else if (e.key === "Escape") {
+      e.preventDefault()
+      finished.current = true
+      props.onCancel()
+    }
+  }
+
+  return <input ref={inputRef}
+                className="folder-title__input"
+                value={value}
+                placeholder="Folder name"
+                onChange={e => setValue(e.target.value)}
+                onKeyDown={onKeyDown}
+                onBlur={save}
+                onMouseDown={e => e.stopPropagation()}
+                onClick={e => e.stopPropagation()}/>
 }

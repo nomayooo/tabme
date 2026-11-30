@@ -208,7 +208,7 @@ export type FoldersAction =
   | { type: Action.CreateFolder; newFolderId?: number, title?: string, items?: IFolderItem[], color?: string, spaceId?: number }
   | { type: Action.DeleteFolder; folderId: number }
   | { type: Action.MoveFolder; folderId: number; insertBeforeFolderId: number }
-  | { type: Action.UpdateFolderTitle; folderId: number; }
+  | { type: Action.UpdateFolderTitle; folderId: number; title: string }
   | { type: Action.UpdateFolderColor; folderId: number; color: string }
   | { type: Action.UpdateFolderArchived; folderId: number; archived: boolean }
   | {
@@ -490,17 +490,14 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
     }
 
     case Action.UpdateFolderTitle: {
-      const currentFolderTitle = state.folders.find(f => f.id === action.folderId)?.title
-      const newTitle = prompt("Enter new title", currentFolderTitle)
-      if (newTitle) {
-        return {
-          ...state,
-          folders: updateFolder(state.folders, action.folderId, {
-            title: newTitle
-          })
-        }
-      } else {
+      const newTitle = action.title.trim()
+      const folder = state.folders.find(f => f.id === action.folderId)
+      if (!folder || newTitle === "" || newTitle === folder.title) {
         return state
+      }
+      return {
+        ...state,
+        folders: updateFolder(state.folders, action.folderId, { title: newTitle })
       }
     }
 

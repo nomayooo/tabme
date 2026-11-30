@@ -1970,3 +1970,24 @@ h1 .btn__cleanup {
 .inbox-item img[src=""] {
     visibility: hidden;
 }
+
+/* inline editing of folder title */
+.folder .folder-title__input {
+    flex-grow: 1;
+    min-width: 0;
+    height: 28px;
+    margin: -2px 4px -2px -4px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border: 1px solid rgba(5, 0, 56, 0.25);
+    border-radius: 7px;
+    outline: none;
+    background-color: rgba(255, 255, 255, 0.75);
+    color: rgb(5, 0, 56);
+    font: inherit;
+}
+
+.folder .folder-title__input:focus {
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px var(--accent-soft-color);
+}
