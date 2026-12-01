@@ -4225,3 +4225,32 @@ body.grid-dragging .grid-column__resize {
     background-color: var(--item-hover-background-color);
     color: var(--accent-color);
 }
+
+/* hovering a group highlights the whole group (its title and bookmarks) as one block, like 1.61 */
+:root {
+    --group-background-color: rgba(255, 255, 255, 0.6);
+}
+
+body.dark-theme {
+    --group-background-color: rgba(0, 0, 0, 0.3);
+}
+
+.folder-item.group-hovered {
+    background-color: var(--group-background-color);
+}
+
+.folder-item.section.group-hovered {
+    border-radius: 8px 8px 0 0;
+}
+
+.folder-item.group-hovered--last {
+    border-radius: 0 0 8px 8px;
+}
+
+.folder-item.section.group-hovered--last {
+    border-radius: 8px;
+}
+
+.folder-item.section.group-hovered .folder-item__open-group {
+    visibility: visible;
+}

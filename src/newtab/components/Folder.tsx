@@ -15,6 +15,7 @@ export function Folder(props: {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
   const [showSpaces, setShowSpaces] = useState<boolean>(false)
+  const [hoveredGroupId, setHoveredGroupId] = useState<number | undefined>(undefined)
 
   function closeMenu() {
     setShowMenu(false)
@@ -139,6 +140,24 @@ export function Folder(props: {
     })
   }
 
+  // which group every shown row belongs to (undefined for bookmarks outside groups)
+  const groupIds: (number | undefined)[] = []
+  let currentGroupId: number | undefined = undefined
+  folderItems.forEach(item => {
+    if (item.isSection) {
+      currentGroupId = item.id
+    }
+    groupIds.push(currentGroupId)
+  })
+
+  function onItemsMouseOver(e: React.MouseEvent) {
+    const row = (e.target as HTMLElement).closest(".folder-item") as HTMLElement | null
+    const id = row?.dataset.groupId ? parseInt(row.dataset.groupId, 10) : undefined
+    if (id !== hoveredGroupId) {
+      setHoveredGroupId(id)
+    }
+  }
+
   const folderIsEmptyDuringSearch = filtering && folderItems.length === 0
   const collapsed = !!props.folder.collapsed && !filtering
   const bookmarksCount = props.folder.items.filter(i => !i.isSection).length
@@ -229,18 +248,26 @@ export function Folder(props: {
           : null
       }
 
-      <div className="folder-items-box" data-folder-id={props.folder.id}>
+      <div className="folder-items-box"
+           data-folder-id={props.folder.id}
+           onMouseOver={onItemsMouseOver}
+           onMouseLeave={() => setHoveredGroupId(undefined)}>
         {
           collapsed ? null : folderItems.map(
-            (item) => (
-              <FolderItem
+            (item, index) => {
+              // the rows of a group (its title and bookmarks) are highlighted together on hover
+              const groupId = groupIds[index]
+              const inHoveredGroup = groupId !== undefined && groupId === hoveredGroupId
+              return <FolderItem
                 key={item.id}
                 item={item}
                 appState={props.appState}
                 folder={props.folder}
                 inEdit={item.id === props.appState.itemInEdit}
+                groupId={groupId}
+                groupHover={inHoveredGroup ? (groupIds[index + 1] === groupId ? "middle" : "last") : undefined}
               />
-            )
+            }
           )}
       </div>
     </div>

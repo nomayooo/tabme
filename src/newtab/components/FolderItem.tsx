@@ -13,6 +13,8 @@ export function FolderItem(props: {
   folder: IFolder;
   inEdit: boolean
   appState: IAppState
+  groupId?: number // id of the group (section) the row belongs to
+  groupHover?: "middle" | "last" // the group of this row is hovered
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
@@ -127,7 +129,8 @@ export function FolderItem(props: {
       + (props.item.isSection ? "section " : "")
       + (props.appState.selectedItemIds.includes(props.item.id) ? "multi-selected " : "")
       + (props.appState.duplicateIds.includes(props.item.id) ? "duplicate " : "")
-    }>
+      + (props.groupHover ? "group-hovered group-hovered--" + props.groupHover + " " : "")
+    } data-group-id={props.groupId}>
       {showMenu && !props.item.isSection && multiSelected ? (
         <SelectionMenu appState={props.appState} onClose={() => setShowMenu(false)}/>
       ) : null}
