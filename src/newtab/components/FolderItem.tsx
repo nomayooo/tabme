@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
-import { hlSearch, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { hlSearch, isCustomActionItem, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { BookmarkMenu, SelectionMenu } from "./BookmarkMenu"
@@ -101,6 +101,22 @@ export function FolderItem(props: {
     showMessageWithUndo("Group has been deleted", dispatch)
   }
 
+  // middle click opens the bookmark in a background tab, like a link in the browser
+  function onMiddleMouseDown(e: React.MouseEvent) {
+    if (e.button === 1) {
+      e.preventDefault() // no autoscroll
+    }
+  }
+
+  function onMiddleClick(e: React.MouseEvent) {
+    if (e.button !== 1 || props.item.isSection || !props.item.url || isCustomActionItem(props.item)) {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    chrome.tabs.create({ url: props.item.url, active: false })
+  }
+
   function onContextMenu(e: React.MouseEvent) {
     setShowMenu(true)
     e.preventDefault()
@@ -161,6 +177,8 @@ export function FolderItem(props: {
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
            title={props.appState.showUrlTooltips && !props.item.isSection ? `${props.item.title}\n${props.item.url}` : undefined}
+           onMouseDown={onMiddleMouseDown}
+           onAuxClick={onMiddleClick}
            onContextMenu={onContextMenu}>
         {props.item.isSection ? null : <Favicon src={props.item.favIconUrl}/>}
         {
