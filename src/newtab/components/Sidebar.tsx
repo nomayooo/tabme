@@ -83,8 +83,8 @@ export function Sidebar(props: {
       </div>
       <h1>
         <span className="sidebar-title">Open tabs</span>
-        <ShelveButton tabs={props.appState.tabs}/>
         <CleanupButton tabs={props.appState.tabs}/>
+        <ShelveButton tabs={props.appState.tabs}/>
       </h1>
       <SidebarOpenTabs
         appState={props.appState}

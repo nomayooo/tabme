@@ -6,6 +6,7 @@ import { createFolder, getCanDragChecker, showMessage } from "../helpers/actions
 import { IFolder, IFolderItem } from "../helpers/types"
 import Tab = chrome.tabs.Tab
 import { Favicon } from "./Favicon"
+import { IconClose, IconPlus } from "./Icons"
 
 export function SidebarOpenTabs(props: {
   search: string;
@@ -91,14 +92,14 @@ export function SidebarOpenTabs(props: {
   function onMouseDown(e: React.MouseEvent) {
     blurSearch(e)
     const target = e.target as HTMLElement | undefined
-    if (target && target.classList.contains("inbox-item__close")) {
+    if (target && target.closest(".inbox-item__close")) {
       return
     }
     setMouseDownEvent(e)
   }
 
   function getTabIdFromCloseButton(target: HTMLElement): number {
-    return getDraggedItemId(target.parentElement!)
+    return getDraggedItemId(target.closest(".inbox-item") as HTMLElement)
   }
 
   function onCloseTab(e: React.MouseEvent) {
@@ -112,10 +113,7 @@ export function SidebarOpenTabs(props: {
   // const items = props.tabs.filter(filterNonImportant).map((t) => {
   const tabs = props.appState.hidePinnedTabs ? props.appState.tabs.filter(t => !t.pinned) : props.appState.tabs
   const items = filterTabsBySearch(tabs, props.search).map(t => {
-    let titleHTML = removeUselessProductName(t.title) + (
-      isTabSavedInBookmarks(t, props.appState.folders)
-        ? " <b> [ ★ ]</b>"
-        : "")
+    const titleHTML = removeUselessProductName(t.title)
 
     //TODO experiment later
     let domain = extractHostname(t.url)
@@ -126,25 +124,13 @@ export function SidebarOpenTabs(props: {
     //     + '    display: inline-block;">★</span>'
     // }
 
-    function getBgColor(tabId?: number): string {
-      const index = props.appState.lastActiveTabIds.indexOf(tabId!)
-      switch (index) {
-        case 0:
-          return "rgba(181, 192, 235, 0.6)"
-        // case 1:
-        //   return "#d3dcfd"
-        // case 2:
-        //   return "#e7ebff"
-        default:
-          return "transparent"
-      }
-    }
+    // the last active tab is highlighted
+    const active = props.appState.lastActiveTabIds[0] === t.id
 
     return (
       <div
         key={t.id}
-        style={{ backgroundColor: getBgColor(t.id) }}
-        className="inbox-item draggable-item"
+        className={"inbox-item draggable-item" + (active ? " inbox-item--active" : "")}
         data-id={t.id}
       >
         <Favicon src={t.favIconUrl}/>
@@ -156,7 +142,7 @@ export function SidebarOpenTabs(props: {
                title={t.url}
                dangerouslySetInnerHTML={hlSearch(domain, props.search)}/>
         </div>
-        <div onClick={onCloseTab} className="inbox-item__close">⨉</div>
+        <div onClick={onCloseTab} className="inbox-item__close" title="Close tab"><IconClose size={18}/></div>
       </div>
     )
   })
@@ -176,13 +162,8 @@ export function SidebarOpenTabs(props: {
     <div className="inbox-box" onMouseDown={onMouseDown}>
       {items}
       {items.length === 0 && props.search === "" ? <p className="no-opened-tabs">...will display here</p> : null}
+      {props.search === "" ? <div className="sidebar-new-tab" onClick={() => chrome.tabs.create({})}><IconPlus size={18}/> New Tab</div> : null}
       {props.search === "" ? SectionItem : null}
     </div>
   )
-}
-
-function isTabSavedInBookmarks(curTab: Tab, folders: IFolder[]): boolean {
-  return folders.some(folder => {
-    return folder.items.some((item: IFolderItem) => item.url === curTab.url)
-  })
 }

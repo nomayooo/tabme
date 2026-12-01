@@ -9,7 +9,7 @@ import { Favicon } from "../newtab/components/Favicon"
 import { IFavorite, IFolder, IFolderItem } from "../newtab/helpers/types"
 import { isTabmeTab } from "../newtab/helpers/isTabmeTab"
 import { getDuplicatedTabs } from "../newtab/helpers/tabs"
-import { IconBookmarks, IconBroom, IconCheck, IconClose, IconPin, IconPlus, IconSearch, IconShelve, IconSpeaker, IconStar } from "../newtab/components/Icons"
+import { IconBookmarks, IconBroom, IconClose, IconPin, IconPlus, IconSearch, IconShelve, IconSpeaker, IconStar } from "../newtab/components/Icons"
 import Tab = chrome.tabs.Tab
 
 /**
@@ -267,8 +267,7 @@ function SidePanelApp() {
 
   const tabsView = <>
     <div className="sp-section-header">
-      <h2>Open tabs <span className="sp-count">{tabs.filter(t => !isTabmeTab(t)).length}</span></h2>
-      <button className="btn__icon" title="Stash open tabs in a new folder" onClick={onStash}><IconShelve size={20}/></button>
+      <h2>Open tabs</h2>
       <button className="btn__icon"
               title={duplicatesCount > 0 ? `Close ${duplicatesCount} duplicate tab(s)` : "No duplicate tabs"}
               disabled={duplicatesCount === 0}
@@ -276,6 +275,7 @@ function SidePanelApp() {
         <IconBroom size={20}/>
         {duplicatesCount > 0 ? <span className="btn__badge">{duplicatesCount}</span> : null}
       </button>
+      <button className="btn__icon" title="Stash open tabs in a new folder" onClick={onStash}><IconShelve size={20}/></button>
     </div>
     {windowIds.map((windowId, index) => {
       const windowTabs = visibleTabs.filter(t => t.windowId === windowId)
@@ -283,7 +283,7 @@ function SidePanelApp() {
         return null
       }
       return <div key={windowId} className="sp-window">
-        {windowIds.length > 1 || search === ""
+        {windowIds.length > 1
           ? <div className="sp-window__title">
             Window {index + 1}
             {windowId === currentWindowId ? <span className="sp-badge">active</span> : null}
@@ -298,7 +298,6 @@ function SidePanelApp() {
             <Favicon src={tab.favIconUrl}/>
             <span className="sp-tab__title">{tab.title || tab.url}</span>
             {tab.audible ? <span className="sp-tab__status" title="Audio playing"><IconSpeaker size={16}/></span> : null}
-            {isSaved(tab.url) ? <span className="sp-tab__status sp-tab__status--saved" title="Already in Tabme"><IconCheck size={16}/></span> : null}
             <span className="sp-tab__actions">
               <button className={"sp-tab__action" + (favorite ? " sp-tab__action--on" : "")}
                       title={favorite ? "Remove favorite" : "Add to favorites"}
@@ -313,7 +312,7 @@ function SidePanelApp() {
       </div>
     })}
     {search === ""
-      ? <div className="sp-new-tab" onClick={() => chrome.tabs.create({})}><IconPlus size={16}/> New tab</div>
+      ? <div className="sp-new-tab" onClick={() => chrome.tabs.create({})}><IconPlus size={16}/> New Tab</div>
       : null}
     {search !== "" && visibleTabs.length === 0 ? <p className="sp-tip">No open tabs found</p> : null}
   </>
@@ -377,10 +376,10 @@ function SidePanelApp() {
                onChange={e => setSearch(e.target.value)}/>
         {search !== "" ? <button className="btn__clear-search" onClick={() => setSearch("")}>✕</button> : null}
       </div>
-      <button className={"btn__setting sp-btn sp-btn--saved" + (view === "saved" ? " btn__setting--active" : "")}
-              title={view === "saved" ? "Show open tabs" : "Show saved tabs"}
+      <button className={"btn__icon sp-btn--saved" + (view === "saved" ? " btn__icon--active" : "")}
+              title={view === "saved" ? "Close Saved tabs" : "Open Saved tabs"}
               onClick={() => setView(view === "saved" ? "tabs" : "saved")}>
-        <IconBookmarks size={16}/> {view === "saved" ? "Open tabs" : "Saved tabs"}
+        <IconBookmarks size={22}/>
       </button>
     </div>
 
@@ -407,7 +406,7 @@ function SidePanelApp() {
         : null}
 
     {/* save the current tab */}
-    <div className="sp-save">
+    {canSave ? <div className="sp-save">
       <div className="sp-save__tab" title={activeTab?.url}>
         <Favicon src={activeTab?.favIconUrl}/>
         <span className="sp-save__title">{canSave ? (activeTab?.title || activeTab?.url) : "This page can not be saved"}</span>
@@ -428,7 +427,8 @@ function SidePanelApp() {
         </div>
         : null}
       {message ? <div className="sp-message">{message}</div> : null}
-    </div>
+    </div> : null}
+    {!canSave && message ? <div className="sp-message">{message}</div> : null}
 
     <div className="sp-content">
       {view === "tabs" ? tabsView : savedView}

@@ -396,3 +396,76 @@
     font-size: 11px;
     color: var(--muted-text-color);
 }
+
+/* Side panel matched to Tabme 1.61 */
+.mini-body--sidepanel {
+    background-color: #ffffff;
+}
+
+body.dark-theme.mini-body--sidepanel {
+    background-color: var(--sidebar-background-color);
+}
+
+.sp {
+    padding: 0 14px 14px;
+    font-size: 14px;
+}
+
+.sp-top {
+    gap: 10px;
+    padding: 14px 0 10px;
+}
+
+.sp-section-header {
+    height: 52px;
+    margin: 0;
+    padding: 8px 0 8px 6px;
+    box-sizing: border-box;
+}
+
+.sp-section-header h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.sp-section-header .btn__icon .icon {
+    width: 24px;
+    height: 24px;
+}
+
+.sp-window__title {
+    margin: 4px 0 4px 8px;
+}
+
+.sp-tab__title {
+    font-size: 13px;
+}
+
+.sp-tab__actions {
+    margin-right: 4px;
+}
+
+.mini-body--sidepanel,
+.mini-body--sidepanel #root {
+    background-color: var(--sidebar-background-color);
+}
+
+.sp-tab:hover {
+    background-color: transparent;
+}
+
+.sp-tab:hover .sp-tab__title {
+    text-decoration: underline;
+}
+
+.sp-tab--active,
+.sp-tab--active:hover {
+    background-color: var(--tab-row-active-color);
+    color: var(--main-text-color);
+}
+
+.sp-btn--saved {
+    width: 36px;
+    height: 36px;
+}

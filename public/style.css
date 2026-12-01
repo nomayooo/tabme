@@ -3068,3 +3068,219 @@ button.switch {
 .pro-tip .btn__icon {
     color: inherit;
 }
+
+/* ================================================================== */
+/* Open tabs sidebar, matched to the side panel of Tabme 1.61          */
+/* ================================================================== */
+:root {
+    --tab-row-active-color: #d9e0ff;
+    --tab-row-active-bar-color: #0066ff;
+    --tab-row-muted-color: rgba(5, 0, 56, 0.6);
+    --search-border-color: rgba(0, 0, 0, 0.16);
+}
+
+body.dark-theme {
+    --tab-row-active-color: rgba(102, 140, 255, 0.22);
+    --tab-row-active-bar-color: #6b9bff;
+    --tab-row-muted-color: rgba(220, 220, 220, 0.6);
+    --search-border-color: rgba(255, 255, 255, 0.16);
+}
+
+.app-sidebar {
+    padding: 0 14px 14px;
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.sidebar-search {
+    gap: 10px;
+    padding: 14px 0 10px;
+}
+
+.search-box__icon {
+    top: 10px;
+    left: 12px;
+    width: 18px;
+    height: 18px;
+    color: var(--tab-row-muted-color);
+}
+
+input.tab-search,
+.search-box--board input.search {
+    height: 38px;
+    padding: 0 30px 0 38px;
+    border-color: var(--search-border-color);
+    font-size: 16px;
+}
+
+.search-box--board input.search {
+    font-size: 15px;
+}
+
+.btn__collapse-sidebar {
+    width: 36px;
+    height: 36px;
+    color: var(--icon-color);
+}
+
+.app-sidebar h1 {
+    height: 52px;
+    margin: 0;
+    padding: 8px 0 8px 6px;
+    box-sizing: border-box;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.app-sidebar h1 .btn__icon .icon {
+    width: 24px;
+    height: 24px;
+}
+
+.app-sidebar h1 .btn__icon {
+    color: var(--icon-color);
+}
+
+.inbox-box {
+    margin: 0;
+}
+
+.inbox-item,
+.sp-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    margin-bottom: 2px;
+    padding: 0 0 0 8px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.inbox-item:hover,
+.sp-tab:hover {
+    background-color: var(--item-hover-background-color);
+}
+
+.inbox-item .favicon,
+.sp-tab .favicon {
+    width: 15px;
+    height: 15px;
+    min-width: 15px;
+    margin: 0;
+    padding: 2px;
+    border-radius: 5px;
+    background-color: var(--sidebar-background-color);
+    box-sizing: content-box;
+}
+
+.inbox-item .favicon--placeholder,
+.sp-tab .favicon--placeholder {
+    background-clip: content-box;
+    background-color: var(--favicon-placeholder-color);
+}
+
+.inbox-item__text {
+    flex: 1;
+    min-width: 0;
+}
+
+.inbox-item__title {
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.inbox-item--active,
+.inbox-item--active:hover,
+.sp-tab--active,
+.sp-tab--active:hover {
+    background-color: var(--tab-row-active-color);
+    box-shadow: inset 3px 0 0 var(--tab-row-active-bar-color), inset 0 0 0 1px rgba(0, 102, 255, 0.12);
+    color: var(--main-text-color);
+}
+
+.inbox-item__saved,
+.sp-tab__status--saved {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--colors-green-600);
+}
+
+.inbox-item__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 30px;
+    margin: 0;
+    border-radius: 0 8px 8px 0;
+    color: #878787;
+    visibility: hidden;
+}
+
+.inbox-item__close:hover {
+    background: transparent;
+    color: var(--main-text-color);
+}
+
+.inbox-item:hover .inbox-item__close {
+    visibility: visible;
+}
+
+.inbox-item:hover .inbox-item__saved {
+    display: none;
+}
+
+.sidebar-new-tab,
+.sp-new-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    margin: 0 0 2px;
+    padding: 0 0 0 10px;
+    border-radius: 8px;
+    color: var(--tab-row-muted-color);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.sidebar-new-tab:hover,
+.sp-new-tab:hover {
+    background-color: var(--item-hover-background-color);
+    color: var(--main-text-color);
+}
+
+.sidebar-new-tab .icon,
+.sp-new-tab .icon {
+    width: 20px;
+    height: 20px;
+    padding: 2px;
+    box-sizing: border-box;
+}
+
+.inbox-item--section {
+    margin-top: 6px;
+}
+
+.history-item {
+    margin: 0 0 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.app-sidebar h1 .sidebar-title {
+    flex: 1;
+}
+
+.inbox-item:hover {
+    background-color: transparent;
+}
+
+.inbox-item--active:hover {
+    background-color: var(--tab-row-active-color);
+}
