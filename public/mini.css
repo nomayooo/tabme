@@ -1,369 +1,96 @@
-/* Compact Tabme UI for the toolbar popup and the side panel */
+/* Tabme in the browser side panel. The Open tabs panel itself is styled in style.css (shared with the dashboard) */
 .mini-body {
-    font-family: system-ui, sans-serif;
+    font-family: var(--font-family);
     font-size: 14px;
 }
 
-.mini-body--popup {
-    width: 380px;
-    height: auto;
-    max-height: 580px;
+.mini-body--sidepanel,
+.mini-body--sidepanel #root {
+    background-color: var(--sidebar-background-color);
 }
 
-.mini-body--popup #root,
-.mini-body--popup .app {
-    height: auto;
-}
-
-.mini {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
+.sp {
+    min-height: 100%;
     box-sizing: border-box;
+    padding: 0 14px 14px;
 }
 
-.mini--popup {
-    max-height: 580px;
+.sp-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    z-index: 30;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background-color: var(--notification-background-color);
+    color: var(--notification-text-color);
+    font-size: 13px;
+    white-space: nowrap;
+    transform: translateX(-50%);
 }
 
-.mini__header,
-.mini__save,
-.mini__search {
-    flex-shrink: 0;
-}
-
-.mini__header {
-    display: flex;
+/* saved tabs (bookmarks) view */
+.btn__setting.sp-btn {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border-color);
+    height: 36px;
+    margin-left: 0;
+    padding: 0 12px;
+    font-size: 14px;
+    box-shadow: none;
 }
 
-.mini__logo {
-    width: 24px;
-    height: 24px;
-}
-
-.mini__select {
+.sp-select {
     flex: 1;
     min-width: 0;
-    height: 32px;
+    height: 36px;
+    margin-right: 8px;
     padding: 0 6px;
-    font-size: 14px;
-    border-radius: 8px;
     border: 1px solid var(--input-border-color);
+    border-radius: 8px;
     background-color: var(--input-background-color);
     color: var(--main-text-color);
-}
-
-.btn__setting.mini__btn {
-    height: 32px;
-    margin-left: 0;
-    padding: 4px 12px;
+    font-family: inherit;
     font-size: 14px;
+    font-weight: 600;
 }
 
-.mini__save {
-    padding: 10px 12px;
-    background-color: var(--sidebar-background-color);
-    border-bottom: 1px solid var(--border-color);
+.sp-saved input.tab-search {
+    padding-left: 12px;
 }
 
-.mini__save-tab {
+.sp-folder {
+    margin-top: 10px;
+}
+
+.sp-folder__title {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-bottom: 8px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.mini__save-tab img {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-}
-
-.mini__save-tab span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.mini__save-row {
-    display: flex;
-    gap: 8px;
-}
-
-.mini__message {
-    margin-top: 6px;
-    color: var(--colors-green-700);
-}
-
-.mini__search {
-    margin: 10px 12px 4px;
-    height: 32px;
-    padding: 0 8px;
-    font-size: 14px;
+    padding: 6px 10px;
     border-radius: 8px;
-    border: 1px solid var(--input-border-color);
-    background-color: var(--input-background-color);
-}
-
-.mini__folders {
-    flex: 1;
-    overflow-y: auto;
-    padding: 4px 12px 12px;
-}
-
-.mini__tip {
-    color: var(--colors-gray-700);
-}
-
-.mini__folder {
-    margin-top: 8px;
-}
-
-.mini__folder-title {
-    display: flex;
-    align-items: center;
-    padding: 4px 8px;
-    border-radius: 6px;
-    font-weight: bold;
     color: rgb(5, 0, 56);
+    font-weight: 700;
     cursor: pointer;
     user-select: none;
 }
 
-.mini__arrow {
+.sp-folder__arrow {
     width: 16px;
     font-size: 12px;
 }
 
-.mini__count {
+.sp-count {
     margin-left: auto;
-    font-weight: normal;
-    font-size: 12px;
-    opacity: 0.6;
-}
-
-.mini__group {
-    margin: 6px 0 2px 8px;
-    font-weight: bold;
-}
-
-.mini__item {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 8px;
-    border-radius: 4px;
-    cursor: pointer;
-}
-
-.mini__item:hover {
-    background-color: var(--button-hover-background-color);
-}
-
-.mini__item img {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
-}
-
-.mini__item-title {
-    flex: 1;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.mini__tags {
-    font-size: 12px;
-    color: var(--colors-blue-800);
-}
-
-.mini-html {
-    height: auto;
-}
-
-/* Visual refresh, matching the dashboard */
-.mini__select,
-.mini__search {
-    border-radius: 10px;
-    border: 1px solid var(--input-border-color);
-    outline: none;
-    transition: border-color 120ms, box-shadow 120ms;
-}
-
-.mini__select:focus,
-.mini__search:focus {
-    border-color: var(--accent-color);
-    box-shadow: 0 0 0 3px var(--accent-soft-color);
-}
-
-.mini__search {
-    padding-left: 32px;
-    background: var(--input-background-color) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%238a8a99' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 10px center;
-}
-
-.mini__logo {
-    border-radius: 6px;
-}
-
-.mini__save-tab {
+    font-size: 13px;
     font-weight: 500;
+    color: rgba(5, 0, 56, 0.6);
 }
 
-.mini__folder-title {
-    padding: 6px 10px;
-    border-radius: 8px;
-}
-
-.mini__group {
-    margin: 10px 0 2px 10px;
+.sp-group {
+    margin: 8px 0 2px 10px;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--muted-text-color);
-}
-
-.mini__item {
-    padding: 5px 10px;
-    border-radius: 8px;
-}
-
-.mini__item:hover {
-    background-color: var(--item-hover-background-color);
-}
-
-.mini__item img[src=""] {
-    visibility: hidden;
-}
-
-.mini__tags {
-    color: var(--accent-text-color);
-}
-
-.mini__count {
-    font-weight: 500;
-}
-
-/* Popup: save the current tab into a folder */
-.mini--popup {
-    width: 380px;
-    padding-bottom: 12px;
-    background-color: var(--background-color);
-}
-
-.mini__header--popup {
-    justify-content: space-between;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.mini__select--space {
-    flex: 0 1 auto;
-    max-width: 200px;
-    border: none;
-    background-color: transparent;
-    font-weight: 600;
-    font-size: 15px;
-}
-
-.mini__current-tab {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 12px 16px 4px;
-}
-
-.mini__current-tab .favicon {
-    margin-top: 3px;
-}
-
-.mini__current-tab-text {
-    min-width: 0;
-}
-
-.mini__current-tab-title {
-    font-size: 15px;
-    font-weight: 600;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.mini__current-tab-url {
-    font-size: 12px;
-    color: var(--muted-text-color);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.mini__folder-buttons {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-height: 340px;
-    overflow-y: auto;
-    padding: 12px 16px;
-}
-
-.mini__folder-button {
-    flex-shrink: 0;
-    height: 34px;
-    padding: 0 12px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    color: rgb(5, 0, 56);
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    text-align: left;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    outline: none;
-}
-
-.mini__folder-button:hover {
-    filter: brightness(0.97);
-}
-
-.mini__folder-button--selected {
-    border-color: var(--accent-color);
-    font-weight: 700;
-}
-
-.mini__folder-button--new {
-    border: 1px dashed var(--input-border-color);
-    background: transparent;
-    color: var(--muted-text-color);
-}
-
-.mini__folder-button--new.mini__folder-button--selected {
-    border: 2px solid var(--accent-color);
-    color: var(--main-text-color);
-}
-
-.mini__popup-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 16px;
-}
-
-.mini__hint {
-    font-size: 12px;
-    color: var(--muted-text-color);
-}
-
-.mini__enter {
-    margin-left: 4px;
-    opacity: 0.8;
 }

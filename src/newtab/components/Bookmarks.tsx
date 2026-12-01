@@ -1,9 +1,13 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
-import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasArchivedItems, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
-import { Action, DispatchContext, executeCustomAction, getSpaceFolders, IAppState, isFilteringActive } from "../state"
+import { blurSearch, filterItemsBySearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
+import {
+  Action, DEFAULT_COLUMN_SPAN, DispatchContext, estimateFolderHeight, executeCustomAction, getColumnSpan, getCurrentSpace, getSpaceFolders, IAppState,
+  isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving
+} from "../state"
+import { runGridFolderDrag } from "../helpers/gridDragAndDrop"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
-import { createFolder, getCanDragChecker, showMessage, showMessageWithUndo } from "../helpers/actions"
+import { createFolder, getCanDragChecker, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage, showMessageWithUndo } from "../helpers/actions"
 import { clearPressedKeys } from "../helpers/keyboardManager"
 import { Folder } from "./Folder"
 import { DropdownMenu } from "./DropdownMenu"
@@ -11,9 +15,11 @@ import { SpacesBar } from "./SpacesBar"
 import { InlineInput } from "./InlineInput"
 import { MenuItem } from "./MenuItem"
 import { ShortcutsModal } from "./ShortcutsModal"
+import { SettingsWindow } from "./SettingsWindow"
+import { KeyboardNavigation } from "./KeyboardNavigation"
 import {
-  IconArchive, IconBook, IconBookmarks, IconBroom, IconClock, IconCode, IconCollapse, IconExpand, IconExport, IconFolderPlus,
-  IconHelp, IconImport, IconKeyboard, IconMail, IconMoon, IconNewTab, IconNote, IconPin, IconSettings, IconSun, IconSystemTheme, IconTag
+  IconBook, IconBroom, IconClock, IconCollapse, IconExpand, IconFolderPlus,
+  IconHelp, IconImport, IconSearch, IconKeyboard, IconMail, IconMoon, IconNote, IconSettings, IconSun, IconSystemTheme, IconTag
 } from "./Icons"
 import { TagsManager } from "./TagsManager"
 import { createStickyNote, StickyNotes } from "./StickyNotes"
@@ -29,9 +35,34 @@ export function Bookmarks(props: {
 
   const { dispatch } = useContext(DispatchContext)
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
-  const [exportMenuVisibility, setExportMenuVisibility] = useState<boolean>(false)
   const [creatingFolder, setCreatingFolder] = useState<boolean>(false)
   const [helpVisibility, setHelpVisibility] = useState<boolean>(false)
+  const [boardMenu, setBoardMenu] = useState<{ x: number, y: number, noteX: number, noteY: number } | undefined>(undefined)
+
+  // folders without a place in the Grid (new, imported, from older versions) get one
+  useEffect(() => {
+    const spaceId = props.appState.currentSpaceId
+    if (props.appState.folders.some(f => f.spaceId === spaceId && !f.grid)) {
+      // measured from the window, because the panel may still be sliding in
+      const width = window.innerWidth - (props.appState.sidebarCollapsed ? 0 : PANEL_WIDTH)
+      dispatch({ type: Action.EnsureGrid, spaceId, capacity: Math.floor((width - 40) / (COLUMN_BASE_WIDTH + DEFAULT_COLUMN_SPAN * COLUMN_SPAN_STEP)) })
+    }
+  })
+  const boardRef = useRef<HTMLDivElement>(null)
+  const [boardWidth, setBoardWidth] = useState<number>(window.innerWidth - 360)
+
+  useEffect(() => {
+    // the number of columns in the Grid layout depends on the board width
+    const el = boardRef.current
+    const ResizeObserverClass = (window as any).ResizeObserver // not in TypeScript 3.8 types
+    if (!el || !ResizeObserverClass) {
+      return
+    }
+    const observer = new ResizeObserverClass(() => setBoardWidth(el.clientWidth))
+    observer.observe(el)
+    setBoardWidth(el.clientWidth)
+    return () => observer.disconnect()
+  }, [])
   const [showShortcuts, setShowShortcuts] = useState<boolean>(false)
 
   useEffect(() => {
@@ -52,28 +83,23 @@ export function Bookmarks(props: {
           if (folderId === -1) { // we need to create new folder first
             folderId = createFolder(dispatch)
           }
+          const targetSpaceId = getSpaceIdOfDropZone(folderId)
+          if (targetSpaceId !== undefined) { // dropped onto the tab of another space
+            folderId = getFolderForSpaceDrop(props.appState, targetSpaceId, dispatch)
+            const space = props.appState.spaces.find(s => s.id === targetSpaceId)
+            showMessageWithUndo(`Moved to "${space?.title}"`, dispatch)
+          }
 
+          // all selected bookmarks are moved together; a group moves with its bookmarks
+          const selection = props.appState.selectedItemIds
+          const itemIds = selection.includes(targetId) && selection.length > 1 ? selection : [targetId]
           dispatch({
-            type: Action.DeleteFolderItem,
-            itemId: targetId
-          })
-
-          dispatch({
-            type: Action.AddBookmarkToFolder,
+            type: Action.MoveItems,
+            itemIds,
             folderId,
-            itemIdInsertAfter,
-            item: targetItem
+            insertBeforeItemId: itemIdInsertAfter
           })
         }
-        setMouseDownEvent(undefined)
-      }
-      const onDropFolder = (folderId: number, insertBeforeFolderId: number) => {
-        dispatch({
-          type: Action.MoveFolder,
-          folderId,
-          insertBeforeFolderId
-        })
-
         setMouseDownEvent(undefined)
       }
       const onCancel = () => {
@@ -81,6 +107,19 @@ export function Bookmarks(props: {
       }
       const onClick = (targetId: number) => {
         const targetItem = findItemById(props.appState, targetId)
+        if (mouseDownEvent.shiftKey && targetItem && !targetItem.isSection) {
+          // Shift+click selects several bookmarks
+          const selection = props.appState.selectedItemIds
+          dispatch({
+            type: Action.UpdateAppState,
+            newState: { selectedItemIds: selection.includes(targetId) ? selection.filter(id => id !== targetId) : [...selection, targetId] }
+          })
+          setMouseDownEvent(undefined)
+          return
+        }
+        if (props.appState.selectedItemIds.length > 0) {
+          dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
+        }
         if (targetItem?.isSection) {
           onRenameSection(targetItem)
         } else if (isCustomActionItem(targetItem) && targetItem?.url) {
@@ -109,6 +148,24 @@ export function Bookmarks(props: {
       }
 
       const canDrag = getCanDragChecker(props.appState.search || (props.appState.tagFilter ? "#" + props.appState.tagFilter : ""), dispatch)
+      // folders are dragged by their title within the Grid
+      const target = mouseDownEvent.target as HTMLElement
+      const folderHeader = target.closest(".draggable-folder") as HTMLElement | null
+      const onHeaderControl = !!target.closest(".folder-title__button, .folder-title__collapse, input, .dropdown-menu")
+      if (folderHeader && !onHeaderControl && mouseDownEvent.button === 0) {
+        if (!canDrag()) {
+          setMouseDownEvent(undefined)
+          return
+        }
+        return runGridFolderDrag(mouseDownEvent, folderHeader, (folderId, gridTarget) => {
+          dispatch({ type: Action.MoveFolderInGrid, folderId, target: gridTarget })
+          if (gridTarget.kind === "space") {
+            const space = props.appState.spaces.find(s => s.id === gridTarget.spaceId)
+            showMessageWithUndo(`Folder has been moved to "${space?.title}"`, dispatch)
+          }
+          setMouseDownEvent(undefined)
+        }, onCancel)
+      }
       return bindDADItemEffect(mouseDownEvent,
         {
           isFolderItem: true,
@@ -116,10 +173,6 @@ export function Bookmarks(props: {
           onCancel,
           onClick,
           onDragStarted: canDrag
-        },
-        {
-          onDrop: onDropFolder,
-          onCancel
         }
       )
     }
@@ -133,6 +186,11 @@ export function Bookmarks(props: {
   }
 
   function onMouseDown(e: React.MouseEvent) {
+    // a click on an empty part of the board clears the selection of bookmarks
+    const target = e.target as HTMLElement
+    if (!e.shiftKey && props.appState.selectedItemIds.length > 0 && !target.closest(".folder-item, .dropdown-menu")) {
+      dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
+    }
     if (props.appState.itemInEdit === undefined) {
       setMouseDownEvent(e)
       blurSearch(e)
@@ -153,16 +211,6 @@ export function Bookmarks(props: {
 
   const spaceFolders = getSpaceFolders(props.appState)
 
-  function onToggleHidden() {
-    if (hasArchivedItems(spaceFolders)) {
-      dispatch({ type: Action.UpdateShowArchivedItems, value: !props.appState.showArchived })
-      const message = !props.appState.showArchived ? "Archived items are visible" : "Archived items are hidden"
-      showMessage(message, dispatch)
-    } else {
-      showMessage(`There are no archived items yet`, dispatch)
-    }
-  }
-
   function onToggleNotUsed() {
     if (hasItemsToHighlight(spaceFolders, props.appState.historyItems)) {
       dispatch({ type: Action.UpdateShowNotUsedItems, value: !props.appState.showNotUsed })
@@ -175,13 +223,11 @@ export function Bookmarks(props: {
 
   function onToggleMore() {
     setMoreButtonsVisibility(!moreButtonsVisibility)
-    setExportMenuVisibility(false)
     setHelpVisibility(false)
   }
 
   function closeSettings() {
     setMoreButtonsVisibility(false)
-    setExportMenuVisibility(false)
   }
 
   // ---- export ----
@@ -280,6 +326,7 @@ export function Bookmarks(props: {
 
   // ---- other settings ----
 
+  // duplicates are highlighted first, then removed after confirmation
   function onRemoveDuplicates() {
     closeSettings()
     const ids = findDuplicateItemIds(spaceFolders)
@@ -287,8 +334,30 @@ export function Bookmarks(props: {
       showMessage("No duplicate bookmarks found in this space", dispatch)
       return
     }
+    dispatch({ type: Action.UpdateAppState, newState: { duplicateIds: ids } })
+  }
+
+  function onConfirmRemoveDuplicates() {
+    const ids = props.appState.duplicateIds
     dispatch({ type: Action.DeleteFolderItems, itemIds: ids })
+    dispatch({ type: Action.UpdateAppState, newState: { duplicateIds: [] } })
     showMessageWithUndo(`${ids.length} duplicate bookmark(s) removed`, dispatch)
+  }
+
+  function onBoardContextMenu(e: React.MouseEvent) {
+    const target = e.target as HTMLElement
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter")) {
+      return
+    }
+    e.preventDefault()
+    const el = boardRef.current!
+    const rect = el.getBoundingClientRect()
+    setBoardMenu({
+      x: Math.min(e.clientX, window.innerWidth - 220),
+      y: Math.min(e.clientY, window.innerHeight - 120),
+      noteX: e.clientX - rect.left + el.scrollLeft - 20,
+      noteY: e.clientY - rect.top + el.scrollTop - 12
+    })
   }
 
   function onCollapseAll(collapsed: boolean) {
@@ -303,10 +372,12 @@ export function Bookmarks(props: {
 
   function onBoardDoubleClick(e: React.MouseEvent) {
     // double click on empty area of the board creates a sticky note
-    if (e.target !== e.currentTarget) {
+    const target = e.target as HTMLElement
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter")) {
       return
     }
-    const el = e.currentTarget as HTMLElement
+    // notes are positioned relative to the board, also when clicking an empty part of a Grid column
+    const el = boardRef.current ?? (e.currentTarget as HTMLElement)
     const rect = el.getBoundingClientRect()
     createStickyNote(props.appState, dispatch, e.clientX - rect.left + el.scrollLeft - 20, e.clientY - rect.top + el.scrollTop - 12)
   }
@@ -343,21 +414,14 @@ export function Bookmarks(props: {
     dispatch({ type: Action.ToggleDarkMode })
   }
 
-  function onToggleOpenInNewTab() {
-    dispatch({ type: Action.UpdateAppState, newState: { openBookmarksInNewTab: !props.appState.openBookmarksInNewTab } })
-  }
-
-  function onToggleHidePinned() {
-    dispatch({ type: Action.UpdateAppState, newState: { hidePinnedTabs: !props.appState.hidePinnedTabs } })
+  function onOpenSettings() {
+    closeSettings()
+    dispatch({ type: Action.UpdateAppState, newState: { showSettings: true } })
   }
 
   function onToggleHelp() {
     setHelpVisibility(!helpVisibility)
     closeSettings()
-  }
-
-  function onAdvanced() {
-    dispatch({ type: Action.UpdateAppState, newState: { devMode: !props.appState.devMode } })
   }
 
   let toggleModeText = "Theme: System"
@@ -372,6 +436,66 @@ export function Bookmarks(props: {
 
   const folders = props.appState.showArchived ? spaceFolders : spaceFolders.filter(f => !f.archived)
   const allCollapsed = spaceFolders.length > 0 && spaceFolders.every(f => f.collapsed)
+
+  const searchLC = props.appState.search.trim().toLowerCase()
+  const nothingFound = searchLC !== "" && !props.appState.searchShowAll
+    && !folders.some(f => filterItemsBySearch(f.items, searchLC).some(i => !i.isSection))
+
+  const newFolderBox = isFilteringActive(props.appState)
+    ? null
+    : (
+              <div className="folder folder--new">
+                {
+                  creatingFolder
+                    ? <h2 className="folder--new__editing">
+                      <InlineInput className="folder-title__input"
+                                   initValue=""
+                                   placeholder="Type folder name and press Enter"
+                                   onSave={onCreateFolder}
+                                   onCancel={() => setCreatingFolder(false)}/>
+                    </h2>
+                    : <h2 onClick={onStartCreatingFolder}>New folder <span>+ Click to add</span></h2>
+                }
+                <div className="folder-items-box" data-folder-id="-1"/>
+              </div>
+    )
+
+  // Grid: folders are in columns, columns are in rows
+  const space = getCurrentSpace(props.appState)
+  const rowsMap = new Map<number, Map<number, IFolder[]>>()
+  const unplaced = folders.filter(f => !f.grid)
+  folders.filter(f => f.grid).forEach(f => {
+    const cols = rowsMap.get(f.grid!.row) ?? new Map<number, IFolder[]>()
+    cols.set(f.grid!.col, [...(cols.get(f.grid!.col) ?? []), f])
+    rowsMap.set(f.grid!.row, cols)
+  })
+  const rows = Array.from(rowsMap.keys()).sort((a, b) => a - b)
+  const lastRow = rows.length > 0 ? rows[rows.length - 1] : 0
+  // the "New folder" box is shown in the shortest column of the last row
+  let newFolderCol = 0
+  if (rowsMap.has(lastRow)) {
+    let best = Infinity
+    Array.from(rowsMap.get(lastRow)!.entries()).forEach(([col, list]) => {
+      const height = list.reduce((acc, f) => acc + estimateFolderHeight(f), 0)
+      if (height < best) {
+        best = height
+        newFolderCol = col
+      }
+    })
+  }
+
+  function renderColumn(row: number, col: number, list: IFolder[], extra?: React.ReactNode) {
+    const span = getColumnSpan(space, row, col)
+    return <React.Fragment key={`${row}:${col}`}>
+      <div className="grid-column" data-row={row} data-col={col} style={{ width: COLUMN_BASE_WIDTH + span * COLUMN_SPAN_STEP }}>
+        {list.map(folder => <Folder appState={props.appState} key={folder.id} folder={folder}/>)}
+        {extra}
+        <ColumnResizeHandle row={row} col={col} span={span} title={list[0]?.title ?? "New folder"}
+                            onChange={(newSpan) => space && dispatch({ type: Action.SetColumnSpan, spaceId: space.id, row, col, span: newSpan })}/>
+      </div>
+      <div className="grid-gutter" data-row={row} data-col={col + 1}/>
+    </React.Fragment>
+  }
 
   return (
     <div className="bookmarks-box">
@@ -399,6 +523,28 @@ export function Bookmarks(props: {
                  style={{ display: "none" }}
                  ref={fileInput}
                  onChange={onImportFile}/>
+          <div className="search-box search-box--board">
+            <IconSearch size={16} className="search-box__icon"/>
+            <input className="search"
+                   autoFocus={true}
+                   type="text"
+                   placeholder="Search saved tabs"
+                   value={props.appState.search}
+                   onChange={e => dispatch({ type: Action.UpdateSearch, value: e.target.value })}/>
+            {
+              props.appState.search !== ""
+                ? <button className="btn__clear-search" title="Clear search (Esc)" onClick={() => dispatch({ type: Action.UpdateSearch, value: "" })}>✕</button>
+                : null
+            }
+          </div>
+          {props.appState.search !== ""
+            ? <div className="segmented segmented--small" title="What to show while searching">
+              <button className={"segmented__item" + (!props.appState.searchShowAll ? " segmented__item--active" : "")}
+                      onClick={() => dispatch({ type: Action.UpdateAppState, newState: { searchShowAll: false } })}>Show only search results</button>
+              <button className={"segmented__item" + (props.appState.searchShowAll ? " segmented__item--active" : "")}
+                      onClick={() => dispatch({ type: Action.UpdateAppState, newState: { searchShowAll: true } })}>Show all bookmarks</button>
+            </div>
+            : null}
           <button className={`btn__icon ${helpVisibility ? "btn__icon--active" : ""}`}
                   title="Help"
                   onClick={onToggleHelp}><IconHelp size={22}/></button>
@@ -420,60 +566,80 @@ export function Bookmarks(props: {
               <MenuItem icon={<IconBroom/>} onClick={onRemoveDuplicates}>Remove duplicated bookmarks</MenuItem>
               <MenuItem icon={<IconTag/>} onClick={onManageTags}>Edit tags</MenuItem>
               <div className="dropdown-menu__separator"/>
+              <MenuItem icon={<IconImport/>} onClick={onImportExistingBookmarks}>Import bookmarks</MenuItem>
               <MenuItem icon={themeIcon} onClick={onToggleMode}>{toggleModeText}</MenuItem>
-              <MenuItem icon={<IconArchive/>} switchOn={props.appState.showArchived} onClick={onToggleHidden}>Show archived</MenuItem>
-              <MenuItem icon={<IconNewTab/>} switchOn={props.appState.openBookmarksInNewTab} onClick={onToggleOpenInNewTab}>Open bookmarks in new tab</MenuItem>
-              <MenuItem icon={<IconPin/>} switchOn={props.appState.hidePinnedTabs} onClick={onToggleHidePinned}>Hide pinned tabs in the sidebar</MenuItem>
-              <div className="dropdown-menu__separator"/>
-              <MenuItem icon={<IconBookmarks/>} onClick={onImportExistingBookmarks}>Import browser bookmarks</MenuItem>
-              <MenuItem icon={<IconImport/>} onClick={onImportFileClick}>Import from file</MenuItem>
-              <MenuItem icon={<IconExport/>} onClick={() => setExportMenuVisibility(!exportMenuVisibility)}>Export &amp; backup {exportMenuVisibility ? "▴" : "▾"}</MenuItem>
-              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("json")}>Full backup (JSON)</button> : null}
-              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("html")}>Bookmarks file (HTML)</button> : null}
-              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("csv")}>Spreadsheet (CSV)</button> : null}
-              {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("txt")}>List of URLs (TXT)</button> : null}
-              <div className="dropdown-menu__separator"/>
-              <MenuItem icon={<IconCode/>} switchOn={props.appState.devMode} onClick={onAdvanced}>Advanced mode</MenuItem>
+              <MenuItem icon={<IconSettings/>} onClick={onOpenSettings}>Settings</MenuItem>
             </DropdownMenu>
           ) : null}
         </div>
       </div>
 
-      <div className="bookmarks" onMouseDown={onMouseDown} onDoubleClick={onBoardDoubleClick}>
+      <div className="bookmarks bookmarks--grid"
+           ref={boardRef}
+           onMouseDown={onMouseDown}
+           onContextMenu={onBoardContextMenu}
+           onDoubleClick={onBoardDoubleClick}>
 
-        {folders.map((folder) => (
-          <Folder
-            appState={props.appState}
-            key={folder.id}
-            folder={folder}
-          />
-        ))}
+        {nothingFound ? <div className="board-empty-search">No saved tabs found</div> : null}
 
-        {
-          !isFilteringActive(props.appState)
-            ? (
-              <div className="folder folder--new">
-                {
-                  creatingFolder
-                    ? <h2 className="folder--new__editing">
-                      <InlineInput className="folder-title__input"
-                                   initValue=""
-                                   placeholder="Type folder name and press Enter"
-                                   onSave={onCreateFolder}
-                                   onCancel={() => setCreatingFolder(false)}/>
-                    </h2>
-                    : <h2 onClick={onStartCreatingFolder}>New folder <span>+ Click to add</span></h2>
-                }
-                <div className="folder-items-box" data-folder-id="-1"/>
+        <div className="grid">
+          {rows.length === 0
+            ? <div className="grid-row" data-row={0}>
+              <div className="grid-gutter" data-row={0} data-col={0}/>
+              {renderColumn(0, 0, [], newFolderBox)}
+            </div>
+            : rows.map(row => {
+              const cols = rowsMap.get(row)!
+              const colIds = Array.from(cols.keys()).sort((a, b) => a - b)
+              return <div className="grid-row" key={row} data-row={row}>
+                <div className="grid-gutter" data-row={row} data-col={0}/>
+                {colIds.map(col => renderColumn(row, col, cols.get(col)!, row === lastRow && col === newFolderCol ? newFolderBox : undefined))}
+                {row === lastRow && unplaced.length > 0 ? renderColumn(row, colIds[colIds.length - 1] + 1, unplaced) : null}
               </div>
-            )
-            : null
-        }
+            })}
+          <div className="grid-new-row">Add in a new row</div>
+        </div>
 
         <StickyNotes appState={props.appState}/>
       </div>
       {props.appState.showTagsManager ? <TagsManager appState={props.appState}/> : null}
       {showShortcuts ? <ShortcutsModal onClose={() => setShowShortcuts(false)}/> : null}
+      {boardMenu
+        ? <DropdownMenu onClose={() => setBoardMenu(undefined)} className="dropdown-menu--context" style={{ left: boardMenu.x, top: boardMenu.y }}>
+          <button className="dropdown-menu__button" onClick={() => {
+            createStickyNote(props.appState, dispatch, boardMenu.noteX, boardMenu.noteY)
+            setBoardMenu(undefined)
+          }}>Add Sticky Note</button>
+          <button className="dropdown-menu__button" onClick={() => {
+            setBoardMenu(undefined)
+            onStartCreatingFolder()
+          }}>New folder</button>
+        </DropdownMenu>
+        : null}
+      {props.appState.duplicateIds.length > 0
+        ? <div className="confirm-bar" role="alertdialog">
+          <span>Remove {props.appState.duplicateIds.length} highlighted duplicates?</span>
+          <button className="btn__setting primary" onClick={onConfirmRemoveDuplicates}>Remove</button>
+          <button className="btn__setting" onClick={() => dispatch({ type: Action.UpdateAppState, newState: { duplicateIds: [] } })}>Cancel</button>
+        </div>
+        : null}
+      {props.appState.showSettings
+        ? <SettingsWindow appState={props.appState}
+                          onImportBrowserBookmarks={onImportExistingBookmarks}
+                          onImportFile={onImportFileClick}
+                          onExport={onExport}/>
+        : null}
+      {props.appState.saveFailed
+        ? <div className="save-warning" role="alert">
+          <div>
+            <b>Changes could not be saved on this device.</b><br/>
+            Keep Tabme open. Retry saving or download a backup of your current bookmarks.
+          </div>
+          <button className="btn__setting primary" onClick={() => retrySaving()}>Retry saving</button>
+          <button className="btn__setting" onClick={() => onExport("json")}>Download backup</button>
+        </div>
+        : null}
+      <KeyboardNavigation appState={props.appState}/>
       <div className="board-toolbar">
         <button className="btn__icon" title="New folder" onClick={onStartCreatingFolder}><IconFolderPlus size={22}/></button>
         <button className="btn__icon" title="New sticky note (Alt+N)" onClick={onAddNote}><IconNote size={22}/></button>
@@ -482,3 +648,54 @@ export function Bookmarks(props: {
   )
 }
 
+
+const PANEL_WIDTH = 360 // the Open tabs panel
+const COLUMN_BASE_WIDTH = 252
+const COLUMN_SPAN_STEP = 60 // width of a column is COLUMN_BASE_WIDTH + span * COLUMN_SPAN_STEP
+
+/**
+ * Handle at the right edge of a Grid column that changes its width (mouse or arrow keys).
+ */
+function ColumnResizeHandle(props: { row: number, col: number, span: number, title: string, onChange: (span: number) => void }) {
+  function onMouseDown(e: React.MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX
+    const startSpan = props.span
+    document.body.classList.add("col-resizing")
+    const onMove = (ev: MouseEvent) => {
+      const span = Math.min(MAX_COLUMN_SPAN, Math.max(MIN_COLUMN_SPAN, startSpan + Math.round((ev.clientX - startX) / COLUMN_SPAN_STEP)))
+      if (span !== props.span) {
+        props.onChange(span)
+      }
+    }
+    const onUp = () => {
+      document.body.classList.remove("col-resizing")
+      document.removeEventListener("mousemove", onMove)
+      document.removeEventListener("mouseup", onUp)
+    }
+    document.addEventListener("mousemove", onMove)
+    document.addEventListener("mouseup", onUp)
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault()
+      e.stopPropagation()
+      props.onChange(Math.min(MAX_COLUMN_SPAN, Math.max(MIN_COLUMN_SPAN, props.span + (e.key === "ArrowRight" ? 1 : -1))))
+    }
+  }
+
+  return <div className="grid-column__resize"
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={props.span}
+              aria-valuemin={MIN_COLUMN_SPAN}
+              aria-valuemax={MAX_COLUMN_SPAN}
+              aria-label={`Resize ${props.title} column`}
+              title={`Column width: ${props.span}. Drag or use arrow keys.`}
+              tabIndex={0}
+              onMouseDown={onMouseDown}
+              onKeyDown={onKeyDown}
+              onDoubleClick={e => e.stopPropagation()}/>
+}

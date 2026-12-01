@@ -2,7 +2,7 @@ import React, { useContext, useState } from "react"
 import { Action, DispatchContext, IAppState } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { genUniqId } from "../helpers/utils"
-import { showMessage, showMessageWithUndo } from "../helpers/actions"
+import { showMessage, showMessageWithUndo, SPACE_DROP_ZONE_BASE } from "../helpers/actions"
 import { ISpace } from "../helpers/types"
 import { InlineInput } from "./InlineInput"
 import { IconPlus } from "./Icons"
@@ -89,7 +89,12 @@ export function SpacesBar(props: {
       : (
       <button key={space.id}
               className={`btn__setting btn__space ${space.id === props.appState.currentSpaceId ? "btn__setting--active" : ""}`}
-              title={`${space.title}${index < 9 ? ` (Alt+${index + 1})` : ""}. Right-click for options`}
+              title={`${space.title}${index < 9 ? ` (Ctrl+${index + 1})` : ""}. Drop folders or bookmarks here to move them. Right-click for options`}
+              data-space-id={space.id}
+              {...(space.id !== props.appState.currentSpaceId
+                // other spaces accept dropped bookmarks, groups and tabs
+                ? { "data-drop-zone": "space", "data-folder-id": SPACE_DROP_ZONE_BASE - space.id }
+                : {})}
               onClick={() => onSelect(space)}
               onDoubleClick={() => onRename(space)}
               onContextMenu={(e) => openMenu(e, space)}>

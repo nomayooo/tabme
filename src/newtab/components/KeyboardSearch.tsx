@@ -55,19 +55,39 @@ export function KeyboardSearch(props: {
       // Esc — clear search and tag filter
       if (e.key === "Escape" && !props.appState.showTagsManager) {
         const activeEl = document.activeElement as HTMLElement | null
-        const inSearch = activeEl?.classList.contains("search")
+        const inSearch = activeEl?.classList.contains("search") || activeEl?.classList.contains("tab-search")
         if (!isEditing() || inSearch) {
-          if (props.search !== "" || props.appState.tagFilter) {
+          if (props.search !== "" || props.appState.tagFilter || props.appState.tabSearch) {
             dispatch({ type: Action.UpdateSearch, value: "" })
-            dispatch({ type: Action.UpdateAppState, newState: { tagFilter: undefined } })
+            dispatch({ type: Action.UpdateAppState, newState: { tagFilter: undefined, tabSearch: "" } })
+          }
+          if (props.appState.selectedItemIds.length > 0) {
+            dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
           }
           activeEl?.blur()
         }
         return
       }
 
+      // Ctrl + 1..9 (or Alt + 1..9) — switch space. e.code is used because Alt changes e.key on Mac
+      const spaceDigit = /^Digit([1-9])$/.exec(e.code)
+      if (spaceDigit && ((e.ctrlKey && !e.metaKey && !e.altKey) || (e.altKey && !e.ctrlKey && !e.metaKey))) {
+        const space = props.appState.spaces[parseInt(spaceDigit[1], 10) - 1]
+        if (space) {
+          e.preventDefault()
+          dispatch({ type: Action.SelectSpace, spaceId: space.id })
+        }
+        return
+      }
+
+      // Cmd/Ctrl + F — focus the search of saved tabs
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault()
+        focusSearch()
+        return
+      }
+
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        // Alt + 1..9 — switch space. e.code is used because Alt changes e.key on Mac
         const digit = /^Digit([1-9])$/.exec(e.code)
         if (digit) {
           const space = props.appState.spaces[parseInt(digit[1], 10) - 1]

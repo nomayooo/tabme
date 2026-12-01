@@ -1,4 +1,5 @@
-import { ColorTheme, IFolder, IFolderItem, ISpace, IStickyNote } from "./helpers/types"
+import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISpace, IStickyNote } from "./helpers/types"
+import { TabGroupInfo } from "./helpers/tabs"
 import { applyTheme, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
 import Tab = chrome.tabs.Tab
@@ -50,6 +51,16 @@ export type IAppState = {
   showTagsManager: boolean;
   openBookmarksInNewTab: boolean; // stored
   hidePinnedTabs: boolean; // stored
+  useGridLayout: boolean; // stored, folders are arranged in columns
+  showUrlTooltips: boolean; // stored
+  favorites: IFavorite[]; // stored
+  tabSearch: string; // search of open tabs in the sidebar (search of bookmarks is "search")
+  tabGroups: TabGroupInfo[]; // Chrome tab groups
+  currentWindowId: number | undefined; // window of this Tabme tab
+  hideFavoritesHint: boolean; // stored
+  panelPosition: "left" | "right"; // stored, side of the Open tabs panel
+  showSettings: boolean;
+  saveFailed: boolean; // the last attempt to save data failed
   tabs: Tab[];
   historyItems: HistoryItem[];
   notification: {
@@ -60,6 +71,10 @@ export type IAppState = {
   lastActiveTabIds: number[]
   search: string;
   itemInEdit: undefined | number,
+  selectedItemIds: number[], // bookmarks selected with Shift+click
+  selectedNoteId: number | undefined, // sticky note selected by click (Delete removes it, Cmd/Ctrl+D duplicates)
+  searchShowAll: boolean, // while searching, show all bookmarks (matches are highlighted) instead of only results
+  duplicateIds: number[], // duplicated bookmarks highlighted before removing them
   showArchived: boolean;
   showNotUsed: boolean;
   sidebarCollapsed: boolean; // stored
@@ -85,12 +100,26 @@ let initState: IAppState = {
   showTagsManager: false,
   openBookmarksInNewTab: false,
   hidePinnedTabs: false,
+  useGridLayout: true,
+  showUrlTooltips: true,
+  favorites: [],
+  tabSearch: "",
+  tabGroups: [],
+  currentWindowId: undefined,
+  hideFavoritesHint: false,
+  panelPosition: "right",
+  showSettings: false,
+  saveFailed: false,
   historyItems: [],
   tabs: [],
   notification: { visible: false, message: "" },
   lastActiveTabIds: [],
   search: "",
   itemInEdit: undefined,
+  selectedItemIds: [],
+  selectedNoteId: undefined,
+  searchShowAll: false,
+  duplicateIds: [],
   showArchived: false,
   showNotUsed: false,
   sidebarCollapsed: false, //should be named "sidebarCollapsable"
@@ -185,6 +214,18 @@ export enum Action {
 
   // import
   ImportBackup = "import-backup",
+  DeleteAllData = "delete-all-data",
+
+  // moving and grouping bookmarks
+  MoveItems = "move-items",
+  AddItemsToFolder = "add-items-to-folder",
+  GroupItems = "group-items",
+  UngroupSection = "ungroup-section",
+
+  // Grid layout
+  EnsureGrid = "ensure-grid",
+  MoveFolderInGrid = "move-folder-in-grid",
+  SetColumnSpan = "set-column-span",
 }
 
 export type FoldersAction =
@@ -255,14 +296,40 @@ export type FoldersAction =
   | { type: Action.CreateNote; note: IStickyNote }
   | { type: Action.UpdateNote; noteId: number; props: Partial<IStickyNote> }
   | { type: Action.DeleteNote; noteId: number }
-  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] };
+  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] }
+  | { type: Action.DeleteAllData }
+  | { type: Action.MoveItems; itemIds: number[]; folderId: number; insertBeforeItemId?: number }
+  | { type: Action.AddItemsToFolder; items: IFolderItem[]; folderId: number; insertBeforeItemId?: number }
+  | { type: Action.GroupItems; itemIds: number[]; title: string; sectionId: number }
+  | { type: Action.UngroupSection; sectionId: number }
+  | { type: Action.EnsureGrid; spaceId: number; capacity: number }
+  | { type: Action.MoveFolderInGrid; folderId: number; target: GridDropTarget }
+  | { type: Action.SetColumnSpan; spaceId: number; row: number; col: number; span: number };
+
+export type GridDropTarget =
+  | { kind: "before-folder"; folderId: number }
+  | { kind: "column-end"; row: number; col: number }
+  | { kind: "new-column"; row: number; col: number } // a new column at this index of the row
+  | { kind: "new-row" }
+  | { kind: "space"; spaceId: number } // dropped onto the tab of another space
+
+export const DEFAULT_COLUMN_SPAN = 2
+export const MIN_COLUMN_SPAN = 1
+export const MAX_COLUMN_SPAN = 5
+
+export function getColumnSpan(space: ISpace | undefined, row: number, col: number): number {
+  return space?.columnSpans?.[`${row}:${col}`] ?? DEFAULT_COLUMN_SPAN
+}
 
 export type ActionDispatcher = (action: FoldersAction) => void;
 
 let prevState: IAppState | undefined
 
+let latestAppState: IAppState | undefined
+
 export function stateReducer(state: IAppState, action: FoldersAction): IAppState {
   const newState = stateReducer0(state, action)
+  latestAppState = newState
   console.log("action and newState:", action, newState)
   if (state.folders !== newState.folders
     || state.spaces !== newState.spaces
@@ -270,6 +337,11 @@ export function stateReducer(state: IAppState, action: FoldersAction): IAppState
     || state.currentSpaceId !== newState.currentSpaceId
     || state.openBookmarksInNewTab !== newState.openBookmarksInNewTab
     || state.hidePinnedTabs !== newState.hidePinnedTabs
+    || state.useGridLayout !== newState.useGridLayout
+    || state.showUrlTooltips !== newState.showUrlTooltips
+    || state.favorites !== newState.favorites
+    || state.hideFavoritesHint !== newState.hideFavoritesHint
+    || state.panelPosition !== newState.panelPosition
     || state.sidebarCollapsed !== newState.sidebarCollapsed
     || state.colorTheme !== newState.colorTheme
     || state.stat != newState.stat) {
@@ -287,16 +359,58 @@ export function getBC() {
   return bc
 }
 
-function saveState(appState: IAppState): void {
+// Values of stored keys as they were last loaded from or saved to chrome.storage (as JSON).
+// Only keys changed in this tab are saved, so changes made in other Tabme tabs or
+// in the side panel are not overwritten by older data of this tab.
+const lastSyncedJson: { [key: string]: string | undefined } = {}
+
+function rememberSynced(values: { [key: string]: any }) {
+  Object.keys(values).forEach(key => {
+    lastSyncedJson[key] = JSON.stringify(values[key])
+  })
+}
+
+function saveState(stateToSave: IAppState): void {
+  // a delayed (throttled) save uses the latest state, not the one from the moment it was requested
+  const appState = latestAppState ?? stateToSave
   const savingState: any = {}
   savingStateKeys.forEach(key => {
-    savingState[key] = appState[key as SavingStateKeys]
+    const value = appState[key as SavingStateKeys]
+    if (JSON.stringify(value) !== lastSyncedJson[key]) {
+      savingState[key] = value
+    }
   })
+  if (Object.keys(savingState).length === 0) {
+    saveResultListener?.(true)
+    return
+  }
 
+  lastSavingState = appState
   chrome.storage.local.set(savingState, () => {
-    console.log("SAVED")
+    const error = chrome.runtime.lastError
+    if (error) {
+      console.error("Could not save Tabme data", error)
+      saveResultListener?.(false)
+      return
+    }
+    rememberSynced(savingState)
+    saveResultListener?.(true)
     bc.postMessage({ type: "folders-updated" })
   })
+}
+
+let lastSavingState: IAppState | undefined
+let saveResultListener: ((success: boolean) => void) | undefined
+
+// lets the app show a warning when data could not be saved (e.g. storage is full)
+export function onSaveResult(listener: (success: boolean) => void) {
+  saveResultListener = listener
+}
+
+export function retrySaving() {
+  if (lastSavingState) {
+    saveState(lastSavingState)
+  }
 }
 
 let notificationTimeout: number | undefined
@@ -309,6 +423,11 @@ const savingStateDefaultValues = {
   "notes": [],
   "openBookmarksInNewTab": false,
   "hidePinnedTabs": false,
+  "useGridLayout": true,
+  "showUrlTooltips": true,
+  "favorites": [] as IFavorite[],
+  "hideFavoritesHint": false,
+  "panelPosition": "right" as "left" | "right",
   "sidebarCollapsed": false,
   "colorTheme": 'system',
   "stat": undefined
@@ -320,8 +439,41 @@ export type ISavingAppState = {
   [key in SavingStateKeys]: IAppState[key]
 }
 
+// Keys that are not taken from other Tabme tabs: each tab keeps its own current space
+const NOT_SYNCED_KEYS = ["currentSpaceId", "stat"]
+
+/**
+ * Reads data saved by other Tabme tabs (or the side panel) and returns the values that differ from this tab.
+ * Values changed in this tab and not saved yet are kept: they will be saved soon and win.
+ */
+export function loadExternalChanges(current: IAppState, callback: (changes: Partial<IAppState>) => void): void {
+  chrome.storage.local.get(savingStateKeys, (res) => {
+    const changes: any = {}
+    savingStateKeys.forEach(key => {
+      if (!(key in res) || NOT_SYNCED_KEYS.includes(key)) {
+        return
+      }
+      const storedJson = JSON.stringify(res[key])
+      const localJson = JSON.stringify(current[key as SavingStateKeys])
+      const changedLocally = localJson !== lastSyncedJson[key]
+      if (changedLocally) {
+        return
+      }
+      lastSyncedJson[key] = storedJson
+      if (storedJson !== localJson) {
+        changes[key] = res[key]
+      }
+    })
+    if (changes.folders && (changes.spaces || current.spaces).length > 0) {
+      changes.folders = assignFoldersToSpaces(changes.folders, changes.spaces || current.spaces)
+    }
+    callback(changes)
+  })
+}
+
 export function getStateFromLS(callback: (state: ISavingAppState) => void): void {
   chrome.storage.local.get(savingStateKeys, (res) => {
+    rememberSynced(res)
     for (const resKey in res) {
       if (typeof res[resKey] === "undefined" && savingStateKeys.includes(resKey)) {
         res[resKey] = savingStateDefaultValues[resKey as SavingStateKeys]
@@ -343,7 +495,18 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
 
     case Action.Undo: {
       if (prevState) {
-        return prevState
+        // undo restores data, but keeps the current state of windows, tabs and search
+        return {
+          ...prevState,
+          tabs: state.tabs,
+          historyItems: state.historyItems,
+          notification: state.notification,
+          showSettings: state.showSettings,
+          showTagsManager: state.showTagsManager,
+          saveFailed: state.saveFailed,
+          search: state.search,
+          tabSearch: state.tabSearch
+        }
       } else {
         alert("Undo not available yet")
         return state
@@ -473,10 +636,13 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
     }
 
     case Action.DeleteFolder: {
-      return {
-        ...state,
-        folders: state.folders.filter((f) => f.id !== action.folderId)
+      const deleted = state.folders.find(f => f.id === action.folderId)
+      const folders = state.folders.filter((f) => f.id !== action.folderId)
+      if (deleted?.spaceId === undefined) {
+        return { ...state, folders }
       }
+      // an emptied column or row of the Grid disappears
+      return { ...state, ...normalizeGrid(folders, state.spaces, deleted.spaceId) }
     }
 
     case Action.MoveFolder: {
@@ -692,7 +858,11 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       // move folder to the end of the list so it appears last in the target space
       return {
         ...state,
-        folders: [...state.folders.filter(f => f.id !== action.folderId), { ...folder, spaceId: action.spaceId }]
+        ...normalizeGrid(
+          [...state.folders.filter(f => f.id !== action.folderId), { ...folder, spaceId: action.spaceId, grid: undefined }],
+          state.spaces,
+          folder.spaceId ?? state.currentSpaceId
+        )
       }
     }
 
@@ -782,6 +952,194 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
     }
 
+    case Action.DeleteAllData: {
+      const space = { id: genUniqId(), title: "My space" }
+      return {
+        ...state,
+        spaces: [space],
+        currentSpaceId: space.id,
+        folders: [],
+        notes: [],
+        favorites: [],
+        tagFilter: undefined
+      }
+    }
+
+    case Action.MoveItems: {
+      // a group (section) is always moved together with its bookmarks
+      const ids = new Set<number>()
+      state.folders.forEach(f => f.items.forEach((item, index) => {
+        if (action.itemIds.includes(item.id)) {
+          ids.add(item.id)
+          if (item.isSection) {
+            for (let i = index + 1; i < f.items.length && !f.items[i].isSection; i++) {
+              ids.add(f.items[i].id)
+            }
+          }
+        }
+      }))
+      const moving: IFolderItem[] = []
+      state.folders.forEach(f => f.items.forEach(item => ids.has(item.id) && moving.push(item)))
+      if (moving.length === 0 || !state.folders.some(f => f.id === action.folderId)) {
+        return state
+      }
+      // the anchor must not be one of the moved items
+      let anchorId = action.insertBeforeItemId
+      const target = state.folders.find(f => f.id === action.folderId)!
+      if (anchorId !== undefined && ids.has(anchorId)) {
+        const start = target.items.findIndex(i => i.id === anchorId)
+        anchorId = target.items.slice(start).find(i => !ids.has(i.id))?.id
+      }
+      const folders = state.folders.map(f => f.items.some(i => ids.has(i.id)) ? { ...f, items: f.items.filter(i => !ids.has(i.id)) } : f)
+      return {
+        ...state,
+        selectedItemIds: [],
+        folders: folders.map(f => f.id === action.folderId ? insertItemsIntoFolder(f, moving, anchorId) : f)
+      }
+    }
+
+    case Action.AddItemsToFolder: {
+      return {
+        ...state,
+        folders: state.folders.map(f => f.id === action.folderId ? insertItemsIntoFolder(f, action.items, action.insertBeforeItemId) : f)
+      }
+    }
+
+    case Action.GroupItems: {
+      // selected bookmarks of one folder become a new group at the end of the folder
+      const folder = state.folders.find(f => f.items.some(i => action.itemIds.includes(i.id)))
+      if (!folder) {
+        return state
+      }
+      const grouped = folder.items.filter(i => action.itemIds.includes(i.id) && !i.isSection)
+      const section: IFolderItem = { id: action.sectionId, favIconUrl: "", title: action.title, url: "", isSection: true }
+      return {
+        ...state,
+        selectedItemIds: [],
+        folders: updateFolder(state.folders, folder.id, f => ({
+          ...f,
+          items: [...f.items.filter(i => !grouped.includes(i)), section, ...grouped]
+        }))
+      }
+    }
+
+    case Action.UngroupSection: {
+      // bookmarks of the group stay in the folder, before the first group, so they don't join another group
+      const folder = state.folders.find(f => f.items.some(i => i.id === action.sectionId))
+      if (!folder) {
+        return state
+      }
+      const index = folder.items.findIndex(i => i.id === action.sectionId)
+      const groupItems: IFolderItem[] = []
+      for (let i = index + 1; i < folder.items.length && !folder.items[i].isSection; i++) {
+        groupItems.push(folder.items[i])
+      }
+      const rest = folder.items.filter(i => i.id !== action.sectionId && !groupItems.includes(i))
+      const firstSection = rest.findIndex(i => i.isSection)
+      const items = firstSection === -1 ? [...rest, ...groupItems] : [...rest.slice(0, firstSection), ...groupItems, ...rest.slice(firstSection)]
+      return { ...state, folders: updateFolder(state.folders, folder.id, { items }) }
+    }
+
+    case Action.EnsureGrid: {
+      // folders without a Grid position (new, imported or from older versions) are placed automatically
+      const inSpace = state.folders.filter(f => f.spaceId === action.spaceId)
+      if (!inSpace.some(f => !f.grid)) {
+        return state
+      }
+      const positioned = inSpace.filter(f => f.grid)
+      const heights = new Map<string, number>()
+      positioned.forEach(f => {
+        const key = `${f.grid!.row}:${f.grid!.col}`
+        heights.set(key, (heights.get(key) ?? 0) + estimateFolderHeight(f))
+      })
+      let lastRow = positioned.length > 0 ? Math.max(...positioned.map(f => f.grid!.row)) : 0
+      const capacity = Math.max(1, action.capacity)
+      const assigned = new Map<number, IGridPosition>()
+      inSpace.filter(f => !f.grid).forEach(f => {
+        const columns: number[] = []
+        heights.forEach((_h, key) => {
+          const [r, c] = key.split(":").map(Number)
+          if (r === lastRow) {
+            columns.push(c)
+          }
+        })
+        let col: number
+        if (columns.length < capacity) {
+          col = columns.length === 0 ? 0 : Math.max(...columns) + 1
+        } else {
+          col = columns.reduce((best, c) => heights.get(`${lastRow}:${c}`)! < heights.get(`${lastRow}:${best}`)! ? c : best, columns[0])
+        }
+        const key = `${lastRow}:${col}`
+        heights.set(key, (heights.get(key) ?? 0) + estimateFolderHeight(f))
+        assigned.set(f.id, { row: lastRow, col })
+      })
+      return {
+        ...state,
+        folders: state.folders.map(f => assigned.has(f.id) ? { ...f, grid: assigned.get(f.id) } : f)
+      }
+    }
+
+    case Action.MoveFolderInGrid: {
+      const folder = state.folders.find(f => f.id === action.folderId)
+      if (!folder || folder.spaceId === undefined) {
+        return state
+      }
+      if (action.target.kind === "space") {
+        return action.target.spaceId === folder.spaceId
+          ? state
+          : stateReducer0(state, { type: Action.MoveFolderToSpace, folderId: folder.id, spaceId: action.target.spaceId })
+      }
+      const spaceId = folder.spaceId
+      const target = action.target
+      let folders = state.folders.filter(f => f.id !== folder.id)
+      let spaces = state.spaces
+      let moved: IFolder
+      if (target.kind === "before-folder") {
+        const anchor = folders.find(f => f.id === target.folderId)
+        if (!anchor) {
+          return state
+        }
+        moved = { ...folder, grid: anchor.grid }
+        const index = folders.indexOf(anchor)
+        folders = [...folders.slice(0, index), moved, ...folders.slice(index)]
+      } else if (target.kind === "column-end") {
+        moved = { ...folder, grid: { row: target.row, col: target.col } }
+        folders = [...folders, moved]
+      } else if (target.kind === "new-column") {
+        // shift the columns of the row to make room (and their widths)
+        folders = folders.map(f => f.spaceId === spaceId && f.grid && f.grid.row === target.row && f.grid.col >= target.col
+          ? { ...f, grid: { row: f.grid.row, col: f.grid.col + 1 } } : f)
+        spaces = state.spaces.map(s => {
+          if (s.id !== spaceId || !s.columnSpans) {
+            return s
+          }
+          const columnSpans: { [key: string]: number } = {}
+          Object.keys(s.columnSpans).forEach(key => {
+            const [r, c] = key.split(":").map(Number)
+            columnSpans[r === target.row && c >= target.col ? `${r}:${c + 1}` : key] = s.columnSpans![key]
+          })
+          return { ...s, columnSpans }
+        })
+        moved = { ...folder, grid: { row: target.row, col: target.col } }
+        folders = [...folders, moved]
+      } else {
+        const rows = folders.filter(f => f.spaceId === spaceId && f.grid).map(f => f.grid!.row)
+        moved = { ...folder, grid: { row: rows.length > 0 ? Math.max(...rows) + 1 : 0, col: 0 } }
+        folders = [...folders, moved]
+      }
+      return { ...state, ...normalizeGrid(folders, spaces, spaceId) }
+    }
+
+    case Action.SetColumnSpan: {
+      const span = Math.min(MAX_COLUMN_SPAN, Math.max(MIN_COLUMN_SPAN, Math.round(action.span)))
+      return {
+        ...state,
+        spaces: state.spaces.map(s => s.id === action.spaceId
+          ? { ...s, columnSpans: { ...(s.columnSpans ?? {}), [`${action.row}:${action.col}`]: span } }
+          : s)
+      }
+    }
+
     default:
       throw new Error("Unknown action")
   }
@@ -822,6 +1180,61 @@ function updateFolderItem(
 
     return { ...folder, items }
   })
+}
+
+// rough height of a folder, used to balance columns of the Grid
+export function estimateFolderHeight(folder: IFolder): number {
+  if (folder.collapsed) {
+    return 90
+  }
+  return 76 + folder.items.filter(i => !i.archived).length * 30
+}
+
+// Removes empty rows and columns of the Grid of a space, so rows and columns are numbered 0, 1, 2…
+function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): { folders: IFolder[], spaces: ISpace[] } {
+  const inSpace = folders.filter(f => f.spaceId === spaceId && f.grid)
+  const rows = Array.from(new Set(inSpace.map(f => f.grid!.row))).sort((a, b) => a - b)
+  const mapping = new Map<string, string>() // "row:col" -> new "row:col"
+  rows.forEach((row, newRow) => {
+    const cols = Array.from(new Set(inSpace.filter(f => f.grid!.row === row).map(f => f.grid!.col))).sort((a, b) => a - b)
+    cols.forEach((col, newCol) => mapping.set(`${row}:${col}`, `${newRow}:${newCol}`))
+  })
+  const newFolders = folders.map(f => {
+    if (f.spaceId !== spaceId || !f.grid) {
+      return f
+    }
+    const [row, col] = mapping.get(`${f.grid.row}:${f.grid.col}`)!.split(":").map(Number)
+    return row === f.grid.row && col === f.grid.col ? f : { ...f, grid: { row, col } }
+  })
+  const newSpaces = spaces.map(s => {
+    if (s.id !== spaceId || !s.columnSpans) {
+      return s
+    }
+    const columnSpans: { [key: string]: number } = {}
+    Object.keys(s.columnSpans).forEach(key => {
+      if (mapping.has(key)) {
+        columnSpans[mapping.get(key)!] = s.columnSpans![key]
+      }
+    })
+    return { ...s, columnSpans }
+  })
+  return { folders: newFolders, spaces: newSpaces }
+}
+
+// Inserts items before the given item (or at the end). Groups are never inserted into the middle of
+// another group: in that case they go after that group.
+function insertItemsIntoFolder(folder: IFolder, items: IFolderItem[], insertBeforeItemId?: number): IFolder {
+  let index = insertBeforeItemId === undefined ? -1 : folder.items.findIndex(i => i.id === insertBeforeItemId)
+  if (index === -1) {
+    index = folder.items.length
+  }
+  const insertsGroup = items.some(i => i.isSection)
+  const insideGroup = folder.items.slice(0, index).some(i => i.isSection) && index < folder.items.length && !folder.items[index].isSection
+  if (insertsGroup && insideGroup) {
+    const next = folder.items.findIndex((i, n) => n > index && i.isSection)
+    index = next === -1 ? folder.items.length : next
+  }
+  return { ...folder, items: [...folder.items.slice(0, index), ...items, ...folder.items.slice(index)] }
 }
 
 function mapAllItems(folders: IFolder[], fn: (item: IFolderItem) => IFolderItem): IFolder[] {
@@ -900,7 +1313,7 @@ export function migrateSpaces(state: { folders: IFolder[], spaces: ISpace[], cur
 }
 
 export function isFilteringActive(appState: IAppState): boolean {
-  return appState.search !== "" || appState.tagFilter !== undefined
+  return (appState.search !== "" && !appState.searchShowAll) || appState.tagFilter !== undefined
 }
 
 export function getFolderById(state: IAppState, folderId: number): IFolder | undefined {

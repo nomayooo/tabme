@@ -43,7 +43,8 @@ function runItemDragAndDrop(
   let dummy: undefined | HTMLElement = undefined
   const placeholder: HTMLElement = createPlaceholder(true)
 
-  const folderEls = Array.from(document.querySelectorAll(".folder .folder-items-box"))
+  // folders and other drop zones (e.g. favorites strip of the Open tabs panel)
+  const folderEls = Array.from(document.querySelectorAll(".folder .folder-items-box, [data-drop-zone]"))
   const calculateDropAreas = (): DropArea[] => folderEls.map((el) => ({
     element: el as HTMLElement,
     rect: el.getBoundingClientRect(),
@@ -140,7 +141,7 @@ function runItemDragAndDrop(
       if (prevBoxToDrop
         && !(targetFolderId === originalFolderId && originalIndex === indexToDrop)) {
         const folderId = getFolderId(prevBoxToDrop)
-        const itemIdInsertAfter = getItemIdByIndex(prevBoxToDrop, indexToDrop)
+        const itemIdInsertAfter = prevBoxToDrop.dataset.dropZone ? undefined : getItemIdByIndex(prevBoxToDrop, indexToDrop)
         onDrop(folderId, itemIdInsertAfter, getDraggedItemId(targetRoot))
       } else {
         onCancel()
@@ -349,8 +350,8 @@ function getItemIdByIndex(currentBoxToDrop: HTMLElement, index: number): number 
   if (index >= children.length) {
     return undefined //means paste last
   } else {
-    const item = children.item(index)!.querySelector(".folder-item__inner") as HTMLElement
-    return parseInt(item.dataset.id!, 10)
+    const item = children.item(index)!.querySelector(".folder-item__inner") as HTMLElement | null
+    return item ? parseInt(item.dataset.id!, 10) : undefined
   }
 }
 

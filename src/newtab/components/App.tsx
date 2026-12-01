@@ -6,8 +6,8 @@ import { KeyboardSearch } from "./KeyboardSearch"
 import { filterIrrelevantHistory, tryToCreateWelcomeFolder } from "../helpers/utils"
 import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
-import { Action, DispatchContext, getBC, getInitAppState, getStateFromLS, IAppState, migrateSpaces, stateReducer } from "../state"
-import Tab = chrome.tabs.Tab
+import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer } from "../state"
+import { onTabsChanged, queryTabGroups } from "../helpers/tabs"
 
 let globalAppState: IAppState
 
@@ -43,12 +43,6 @@ export function App() {
     })
   }
 
-  function onTabUpdated(tabId: number, info: Partial<Tab>) {
-    if (info.url || info.title || info.favIconUrl) {
-      dispatch({ type: Action.UpdateTab, tabId, opt: info })
-    }
-  }
-
   useEffect(() => {
     // hack for getting last instance of appState in "getBC().onmessage" callback
     globalAppState = appState
@@ -57,11 +51,30 @@ export function App() {
   useEffect(() => {
     updateTabsAndHistory(true)
 
-    chrome.tabs.onCreated.addListener(() => updateTabsAndHistory())
-    chrome.tabs.onRemoved.addListener(() => updateTabsAndHistory()) // can do it more efficiently (don't update history)
-    chrome.tabs.onUpdated.addListener(onTabUpdated)
+    // tabs, windows and Chrome tab groups shown in the Open tabs panel
+    const refreshTabs = () => {
+      chrome.tabs.query({}, (tabs) => dispatch({ type: Action.UpdateAppState, newState: { tabs } }))
+      queryTabGroups(tabGroups => dispatch({ type: Action.UpdateAppState, newState: { tabGroups } }))
+    }
+    chrome.windows.getCurrent(w => dispatch({ type: Action.UpdateAppState, newState: { currentWindowId: w.id } }))
+    queryTabGroups(tabGroups => dispatch({ type: Action.UpdateAppState, newState: { tabGroups } }))
+    onTabsChanged(refreshTabs)
+
+    // Alt+T (handled by the background worker) opens and closes the panel of this Tabme tab
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === "toggle-tabs-panel") {
+        chrome.tabs.getCurrent(tab => {
+          if (tab?.id === message.tabId) {
+            dispatch({ type: Action.UpdateAppState, newState: { sidebarCollapsed: !globalAppState.sidebarCollapsed } })
+          }
+        })
+      }
+    })
 
     chrome.runtime.sendMessage({ type: "get-last-active-tabs" }, function(response) {
+      if (chrome.runtime.lastError) {
+        return // the background worker is not ready yet, active tabs will come with the next update
+      }
       console.log('init', response)
       dispatch({ type: Action.UpdateAppState, newState: { lastActiveTabIds: response?.tabs ?? [] } })
     })
@@ -69,23 +82,14 @@ export function App() {
     getBC().onmessage = function(ev: MessageEvent) {
       console.log(ev)
       if (ev.data?.type === "folders-updated") {
-        getStateFromLS((res) => {
-          if (globalAppState.sidebarCollapsed !== res.sidebarCollapsed) {
-            dispatch({ type: Action.InitFolders, sidebarCollapsed: res.sidebarCollapsed, ignoreSaving: true })
-          }
-          migrateSpaces(res)
-          const changed: Partial<IAppState> = {}
-          if (JSON.stringify(globalAppState.spaces) !== JSON.stringify(res.spaces)) {
-            changed.spaces = res.spaces
-            if (!res.spaces.some(s => s.id === globalAppState.currentSpaceId)) {
-              changed.currentSpaceId = res.spaces[0].id
+        // take data saved by other Tabme tabs or the side panel, except data changed in this tab and not saved yet
+        loadExternalChanges(globalAppState, (changed) => {
+          if (changed.spaces) {
+            if (changed.spaces.length === 0) {
+              delete changed.spaces
+            } else if (!changed.spaces.some(s => s.id === globalAppState.currentSpaceId)) {
+              changed.currentSpaceId = changed.spaces[0].id
             }
-          }
-          if (JSON.stringify(globalAppState.notes) !== JSON.stringify(res.notes)) {
-            changed.notes = res.notes
-          }
-          if (JSON.stringify(globalAppState.folders) !== JSON.stringify(res.folders)) {
-            changed.folders = res.folders
           }
           if (Object.keys(changed).length > 0) {
             // other Tabme tab already saved this data, so we don't need to save it again
@@ -99,6 +103,13 @@ export function App() {
       }
     }
 
+    // show a warning when data can't be saved (e.g. the browser storage is full)
+    onSaveResult((success) => {
+      if (globalAppState.saveFailed === success) {
+        dispatch({ type: Action.UpdateAppState, newState: { saveFailed: !success } })
+      }
+    })
+
     // Enable Dev mode via browser console
     window.devMode = () => {
       dispatch({ type: Action.UpdateAppState, newState: { devMode: true } })
@@ -108,7 +119,7 @@ export function App() {
 
   return (
     <DispatchContext.Provider value={{ dispatch }}>
-      <div className={"app " + (appState.sidebarCollapsed ? "collapsible-sidebar" : "")}>
+      <div className={"app app--panel-" + appState.panelPosition + (appState.sidebarCollapsed ? " collapsible-sidebar" : "")}>
         <Notification appState={appState}/>
         {
           appState.page === "import"

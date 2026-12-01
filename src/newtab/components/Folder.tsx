@@ -146,7 +146,8 @@ export function Folder(props: {
   }
 
   const filtering = isFilteringActive(props.appState)
-  let folderItems = filterItemsBySearch(props.folder.items, props.appState.search)
+  // with "Show all bookmarks" the search only highlights matches
+  let folderItems = filterItemsBySearch(props.folder.items, props.appState.searchShowAll ? "" : props.appState.search)
     .filter(i => canShowArchived(props.appState) || !i.archived)
   if (props.appState.tagFilter) {
     folderItems = folderItems.filter(i => i.tags?.includes(props.appState.tagFilter!))

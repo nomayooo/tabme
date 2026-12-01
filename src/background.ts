@@ -4,7 +4,6 @@ const MAX_LAST_ACTIVE_TABS_COUNT = 3
 
 ////////////////////////////////////////////////////////
 // opening Tabme dashboard
-// (clicking on extension icon opens popup, see "action.default_popup" in manifest.json)
 const chromeAny: any = chrome
 
 function openTabmeDashboard() {
@@ -20,19 +19,30 @@ function openTabmeDashboard() {
 }
 
 ////////////////////////////////////////////////////////
+// the toolbar icon (and Alt+T) opens Tabme in the browser side panel
+function enableSidePanelOnActionClick() {
+  chromeAny.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((e: any) => console.error("Could not configure side panel", e))
+}
+
+chrome.runtime.onInstalled.addListener(enableSidePanelOnActionClick)
+chrome.runtime.onStartup.addListener(enableSidePanelOnActionClick)
+
+////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json
 chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Tab) => {
   if (command === "open_tabme") {
     openTabmeDashboard()
-  } else if (command === "toggle_sidebar") {
-    if (!chromeAny.sidePanel) {
-      return
-    }
-    // sidePanel.open() must be called synchronously in the user gesture handler
-    if (tab?.windowId !== undefined) {
-      chromeAny.sidePanel.open({ windowId: tab.windowId })
-    } else {
-      chrome.windows.getCurrent((w) => w.id !== undefined && chromeAny.sidePanel.open({ windowId: w.id }))
+  } else if (command === "toggle_panel") {
+    if (tab && tab.id !== undefined && isTabmeTab(tab)) {
+      // the Tabme dashboard has its own Open tabs panel
+      chrome.runtime.sendMessage({ type: "toggle-tabs-panel", tabId: tab.id }, () => void chrome.runtime.lastError)
+    } else if (chromeAny.sidePanel) {
+      // must be called right away, while the keyboard shortcut counts as a user action
+      const windowId = tab?.windowId
+      if (windowId !== undefined) {
+        chromeAny.sidePanel.open({ windowId }).catch((e: any) => console.error("Could not open Tabme side panel", e))
+      }
     }
   }
 })

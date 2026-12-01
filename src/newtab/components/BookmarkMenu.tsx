@@ -91,6 +91,17 @@ export function BookmarkMenu(props: {
     props.onClose()
   }
 
+  const isFavorite = props.appState.favorites.some(f => f.url === props.item.url)
+
+  function onToggleFavorite() {
+    const favorites = isFavorite
+      ? props.appState.favorites.filter(f => f.url !== props.item.url)
+      : [...props.appState.favorites, { id: genUniqId(), title: props.item.title, url: props.item.url, favIconUrl: props.item.favIconUrl }]
+    dispatch({ type: Action.UpdateAppState, newState: { favorites } })
+    showMessage(isFavorite ? "Removed from favorites" : "Added to favorites. They are shown in the side panel (Alt+T)", dispatch)
+    props.onClose()
+  }
+
   function onMoveTo(target: IFolder) {
     dispatch({ type: Action.DeleteFolderItem, itemId: props.item.id })
     dispatch({ type: Action.AddBookmarkToFolder, folderId: target.id, itemIdInsertAfter: undefined, item: props.item })
@@ -181,6 +192,7 @@ export function BookmarkMenu(props: {
     </div>
     <button className="dropdown-menu__button" onClick={onOpenNewTab}>Open in New Tab</button>
     <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
+    <button className="dropdown-menu__button" onClick={onToggleFavorite}>{isFavorite ? "Remove favorite" : "Save to favorite"}</button>
     {
       otherFolders.length > 0
         ? <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowFolders(!showFolders)}>
@@ -200,5 +212,72 @@ export function BookmarkMenu(props: {
     <button className="dropdown-menu__button" onClick={onDuplicate}>Duplicate</button>
     <button className="dropdown-menu__button" onClick={onArchiveOrRestore}>{props.item.archived ? "Restore" : "Archive"}</button>
     <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete</button>
+  </DropdownMenu>
+}
+
+/**
+ * Menu for several bookmarks selected with Shift+click.
+ */
+export function SelectionMenu(props: {
+  appState: IAppState
+  onClose: () => void
+}) {
+  const { dispatch } = useContext(DispatchContext)
+  const [showFolders, setShowFolders] = useState(false)
+  const ids = props.appState.selectedItemIds
+  const items: IFolderItem[] = []
+  const folderIds = new Set<number>()
+  props.appState.folders.forEach(f => f.items.forEach(i => {
+    if (ids.includes(i.id) && !i.isSection) {
+      items.push(i)
+      folderIds.add(f.id)
+    }
+  }))
+  const targetFolders = getSpaceFolders(props.appState).filter(f => !f.archived)
+
+  function done() {
+    dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
+    props.onClose()
+  }
+
+  function onGroup() {
+    const sectionId = genUniqId()
+    dispatch({ type: Action.GroupItems, itemIds: items.map(i => i.id), title: "New group", sectionId })
+    // type the name of the new group right away
+    dispatch({ type: Action.UpdateAppState, newState: { itemInEdit: sectionId } })
+    props.onClose()
+  }
+
+  function onOpenAll() {
+    items.forEach(i => i.url && chrome.tabs.create({ url: i.url, active: false }))
+    done()
+  }
+
+  function onMoveTo(folder: IFolder) {
+    dispatch({ type: Action.MoveItems, itemIds: items.map(i => i.id), folderId: folder.id })
+    showMessageWithUndo(`${items.length} bookmarks moved to "${folder.title}"`, dispatch)
+    done()
+  }
+
+  function onDelete() {
+    dispatch({ type: Action.DeleteFolderItems, itemIds: items.map(i => i.id) })
+    showMessageWithUndo(`${items.length} bookmarks deleted`, dispatch)
+    done()
+  }
+
+  return <DropdownMenu onClose={props.onClose} className="dropdown-menu--folder-item">
+    <div className="dropdown-menu__caption">{items.length} bookmarks selected</div>
+    {folderIds.size === 1 ? <button className="dropdown-menu__button" onClick={onGroup}>Group bookmarks</button> : null}
+    <button className="dropdown-menu__button" onClick={onOpenAll}>Open {items.length} bookmarks</button>
+    <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowFolders(!showFolders)}>
+      Move to <span>{showFolders ? "↓" : "→"}</span>
+    </button>
+    {showFolders ? targetFolders.map(f => (
+      <button key={f.id} className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onMoveTo(f)}>
+        <span className="folder-color-dot" style={{ backgroundColor: f.color }}/>{f.title}
+      </button>
+    )) : null}
+    <button className="dropdown-menu__button" onClick={done}>Clear selection</button>
+    <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete {items.length} bookmarks</button>
   </DropdownMenu>
 }

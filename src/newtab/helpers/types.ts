@@ -1,6 +1,13 @@
 export interface ISpace {
   id: number
   title: string
+  columnSpans?: { [rowAndColumn: string]: number } // widths of Grid columns, key is "row:column"
+}
+
+// position of a folder in the Grid: folders are in columns, columns are in rows
+export interface IGridPosition {
+  row: number
+  col: number
 }
 
 export interface IFolder {
@@ -12,6 +19,7 @@ export interface IFolder {
   archived?: boolean
   spaceId?: number
   collapsed?: boolean
+  grid?: IGridPosition
 }
 
 export interface IFolderItem {
@@ -24,6 +32,14 @@ export interface IFolderItem {
   inEdit?: boolean
   tags?: string[]
   collapsed?: boolean // only for sections (groups)
+}
+
+// site saved to Favorites (shown in the side panel)
+export interface IFavorite {
+  id: number
+  title: string
+  url: string
+  favIconUrl: string
 }
 
 export interface IStickyNote {

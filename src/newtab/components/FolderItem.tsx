@@ -3,7 +3,7 @@ import { IFolder, IFolderItem } from "../helpers/types"
 import { hlSearch, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
-import { BookmarkMenu } from "./BookmarkMenu"
+import { BookmarkMenu, SelectionMenu } from "./BookmarkMenu"
 import { IconMore } from "./Icons"
 import { Favicon } from "./Favicon"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
@@ -80,8 +80,8 @@ export function FolderItem(props: {
   function onUngroup() {
     setShowMenu(false)
     dispatch({
-      type: Action.DeleteFolderItem,
-      itemId: props.item.id
+      type: Action.UngroupSection,
+      sectionId: props.item.id
     })
     showMessageWithUndo("Group has been removed, bookmarks were kept", dispatch)
   }
@@ -114,6 +114,7 @@ export function FolderItem(props: {
     }
   }
 
+  const multiSelected = props.appState.selectedItemIds.length > 1 && props.appState.selectedItemIds.includes(props.item.id)
   const folderItemOpened = !!findTabByURL(props.item.url, props.appState.tabs)
   const titleClassName = "folder-item__inner__title "
     + (folderItemOpened ? "opened " : "")
@@ -125,8 +126,13 @@ export function FolderItem(props: {
       + (showMenu ? "selected " : "")
       + (props.item.archived ? "archived " : "")
       + (props.item.isSection ? "section " : "")
+      + (props.appState.selectedItemIds.includes(props.item.id) ? "multi-selected " : "")
+      + (props.appState.duplicateIds.includes(props.item.id) ? "duplicate " : "")
     }>
-      {showMenu && !props.item.isSection ? (
+      {showMenu && !props.item.isSection && multiSelected ? (
+        <SelectionMenu appState={props.appState} onClose={() => setShowMenu(false)}/>
+      ) : null}
+      {showMenu && !props.item.isSection && !multiSelected ? (
         <BookmarkMenu item={props.item}
                       folder={props.folder}
                       appState={props.appState}
@@ -150,7 +156,7 @@ export function FolderItem(props: {
       </button>
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
-           title={props.item.url}
+           title={props.appState.showUrlTooltips && !props.item.isSection ? `${props.item.title}\n${props.item.url}` : undefined}
            onContextMenu={onContextMenu}>
         {props.item.isSection ? null : <Favicon src={props.item.favIconUrl}/>}
         {
