@@ -1,6 +1,6 @@
 import React, { useContext } from "react"
 import { Action, DispatchContext, getSpaceFolders, IAppState } from "../state"
-import { createFolder, showMessage } from "../helpers/actions"
+import { createFolder, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage } from "../helpers/actions"
 import { normalizeUrlForComparison } from "../helpers/utils"
 import { NEW_FOLDER_ID, OpenTabsPanel, SaveTabsRequest } from "./OpenTabsPanel"
 import { IconClose } from "./Icons"
@@ -31,6 +31,10 @@ export function Sidebar(props: {
 
   function onSaveTabs(request: SaveTabsRequest) {
     let folderId = request.folderId
+    const targetSpaceId = getSpaceIdOfDropZone(folderId)
+    if (targetSpaceId !== undefined) { // dropped onto the tab of another space
+      folderId = getFolderForSpaceDrop(appState, targetSpaceId, dispatch)
+    }
     if (folderId === NEW_FOLDER_ID) {
       folderId = createFolder(dispatch, request.newFolderTitle || "New folder")
     }

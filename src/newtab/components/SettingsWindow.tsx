@@ -163,28 +163,34 @@ export function SettingsWindow(props: {
           <h1>Import</h1>
           <p className="settings-window__lead">Bring bookmarks into Tabme from a browser, another bookmark manager, or a Tabme backup.</p>
           <div className="settings-card">
-            <SettingRow title="Browser bookmarks" description="Choose folders and links from the bookmarks of this browser.">
-              <button className="btn__setting" onClick={() => {
+            <SettingRow title="Import all Chrome bookmarks" description="Choose folders and links from the bookmarks of this browser.">
+              <button className="btn__setting primary" onClick={() => {
                 onClose()
                 props.onImportBrowserBookmarks()
               }}>Import</button>
             </SettingRow>
-            <SettingRow title="File" description="HTML bookmarks file from any browser, CSV, TXT list of links, or a Tabme JSON backup.">
+            <SettingRow title="Import a file" description="TXT file, HTML file, CSV file, or a Tabme backup (JSON).">
               <button className="btn__setting" onClick={props.onImportFile}>Choose file</button>
             </SettingRow>
           </div>
         </> : null}
 
         {section === "export" ? <>
-          <h1>Export</h1>
+          <h1>Export &amp; Backup</h1>
           <p className="settings-window__lead">Create a portable browser-bookmark file or a complete Tabme backup.</p>
           <div className="settings-card">
-            <SettingRow title="Full backup (JSON)" description="All spaces, folders, bookmarks, tags and notes. Can be imported back into Tabme.">
+            <SettingRow title="Tabme Backup (JSON)"
+                        description="A complete copy, including spaces, folder colors, groups, tags and sticky notes. Use this for a full backup.">
               <button className="btn__setting primary" onClick={() => props.onExport("json")}>Download backup</button>
             </SettingRow>
-            <SettingRow title="Bookmarks file (HTML)" description="Can be imported into Chrome, Firefox, Safari and other browsers.">
+          </div>
+          <div className="settings-card">
+            <SettingRow title="HTML Export" description="A standard bookmarks file for Chrome, Firefox, Safari, and other bookmark managers.">
               <button className="btn__setting" onClick={() => props.onExport("html")}>Download</button>
             </SettingRow>
+          </div>
+          <h3>More formats</h3>
+          <div className="settings-card">
             <SettingRow title="Spreadsheet (CSV)" description="Space, folder, group, title, URL and tags of every bookmark.">
               <button className="btn__setting" onClick={() => props.onExport("csv")}>Download</button>
             </SettingRow>

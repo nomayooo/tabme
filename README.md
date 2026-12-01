@@ -11,21 +11,16 @@
 
 ## Features
 
-* **Spaces** — separate boards of folders. Add, rename, duplicate, reorder (right-click a space) and delete them, switch with `Alt+1…9`, move folders between spaces from the folder menu.
-* **Folders** — collapse/expand one folder (arrow in the header) or all of them (Settings → Collapse all folders), duplicate, open all links in tabs or as a Chrome tab group.
-* **Groups** — "Add Group" in the folder menu. Groups can be collapsed, opened as tabs or as a tab group, ungrouped or deleted with their bookmarks.
-* **Tags** — bookmark menu → "Edit tags". Click a tag to filter, search with `#tag`, rename/delete tags in Settings → Manage tags.
-* **Sticky notes** — double-click an empty area of the board, `Alt+N` or Settings → Add sticky note. Drag by the top bar, resize from the corner.
-* **Side panel** — the toolbar icon (`Alt+T`) opens Tabme in the browser side panel: open tabs grouped by window (pin, close, add to favorites), favorites, saving the current tab into a folder and browsing saved tabs. `Alt+U` opens the dashboard (change shortcuts at `chrome://extensions/shortcuts`).
-* **Grid layout** — folders are arranged in columns to fit more bookmarks on screen (can be turned off in Settings).
-* **Favorites** — your most used sites in the side panel. Add them from a tab in the side panel or from the bookmark menu ("Save to favorite").
-* **Keyboard** — arrow keys move between bookmarks, Enter opens the selected one.
-* **Settings window** — theme, layout and tab behaviour, tags, keyboard shortcuts, import and export, deleting all data.
-* **Import/export** — import HTML bookmark files (from any browser), CSV, TXT and Tabme JSON backups; export as JSON backup, HTML, CSV or TXT.
-* **Clean up** — remove duplicate bookmarks in a space, close duplicate tabs, shelve all tabs (Chrome tab groups are saved as groups).
-* Archive, highlight unused bookmarks, light/dark theme, undo for most actions.
-
-All data is stored locally in the browser (`chrome.storage.local`). If saving fails (e.g. the storage is full), Tabme shows a warning with "Retry saving" and "Download backup".
+* **Grid board** — folders sit in columns, columns sit in rows. Drag a folder by its title into another column, between columns (new column) or onto "Add in a new row". Resize columns with the handle at their edge (or arrow keys).
+* **Spaces** — separate boards. Add, rename, duplicate, reorder and delete them (right-click a space), switch with `Ctrl+1…9`, drag folders, bookmarks, groups or tabs onto a space to move them there.
+* **Open tabs panel** — at the edge of the board (`Alt+T` or the handle opens and closes it) and in the browser side panel (toolbar icon). Tabs by window, pinned tabs, Chrome tab groups (collapse, rename, Group actions), favorites, stash (save and close a window's tabs), close duplicate tabs. Drag a tab, a group or a whole window into a folder; right-click a tab for Copy url, Pin, Add to favorites, Save to.
+* **Folders and groups** — colors, collapse, duplicate, open all or as a tab group. Shift+click bookmarks, then right-click → Group bookmarks. A group moves and deletes with its bookmarks.
+* **Tags** — in the bookmark menu; search with `#tag`, manage them in Settings → Tags management.
+* **Sticky notes** — double-click or right-click the board, or `Alt+N`. Pick a color and size (S, M, L); Delete removes and `Ctrl/Cmd+D` duplicates the selected note.
+* **Search** — "Search saved tabs" (`Ctrl/Cmd+F`) with "Show only search results" / "Show all bookmarks"; "Search tabs" in the panel.
+* **Import/Export** — all Chrome bookmarks, HTML, CSV, TXT or a Tabme backup; export a full JSON backup, HTML, CSV or TXT.
+* **Clean up** — remove duplicated bookmarks (highlighted first), show unused bookmarks, archive.
+* **Keyboard** — arrow keys move between bookmarks, Enter opens; see Help → Keyboard shortcuts.
 
 ## Includes the following
 

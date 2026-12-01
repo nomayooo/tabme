@@ -69,8 +69,25 @@ export function KeyboardSearch(props: {
         return
       }
 
+      // Ctrl + 1..9 (or Alt + 1..9) — switch space. e.code is used because Alt changes e.key on Mac
+      const spaceDigit = /^Digit([1-9])$/.exec(e.code)
+      if (spaceDigit && ((e.ctrlKey && !e.metaKey && !e.altKey) || (e.altKey && !e.ctrlKey && !e.metaKey))) {
+        const space = props.appState.spaces[parseInt(spaceDigit[1], 10) - 1]
+        if (space) {
+          e.preventDefault()
+          dispatch({ type: Action.SelectSpace, spaceId: space.id })
+        }
+        return
+      }
+
+      // Cmd/Ctrl + F — focus the search of saved tabs
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault()
+        focusSearch()
+        return
+      }
+
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        // Alt + 1..9 — switch space. e.code is used because Alt changes e.key on Mac
         const digit = /^Digit([1-9])$/.exec(e.code)
         if (digit) {
           const space = props.appState.spaces[parseInt(digit[1], 10) - 1]

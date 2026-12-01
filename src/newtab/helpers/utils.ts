@@ -242,13 +242,20 @@ export function isFolderItemNotUsed(item: IFolderItem, historyItems: HistoryItem
 }
 
 //todo impl regexp with camel cases insensitevness
+// Highlights the search in a text. The text is escaped, so titles of pages can't add HTML.
 export function hlSearch(str: string, search: string): { __html: string } {
+  const escaped = escapeHTML(str ?? "")
   if (search) {
-    const searchRE = new RegExp(escapeRegex(search), "i")
-    return { __html: str.replace(searchRE, `<span class="searched">${search}</span>`) }
+    const searchRE = new RegExp(escapeRegex(escapeHTML(search)), "i")
+    // keep the original letter case of the found text
+    return { __html: escaped.replace(searchRE, (found) => `<span class="searched">${found}</span>`) }
   } else {
-    return { __html: str }
+    return { __html: escaped }
   }
+}
+
+function escapeHTML(str: string): string {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
 
 function escapeRegex(s: string): string {

@@ -72,6 +72,9 @@ export type IAppState = {
   search: string;
   itemInEdit: undefined | number,
   selectedItemIds: number[], // bookmarks selected with Shift+click
+  selectedNoteId: number | undefined, // sticky note selected by click (Delete removes it, Cmd/Ctrl+D duplicates)
+  searchShowAll: boolean, // while searching, show all bookmarks (matches are highlighted) instead of only results
+  duplicateIds: number[], // duplicated bookmarks highlighted before removing them
   showArchived: boolean;
   showNotUsed: boolean;
   sidebarCollapsed: boolean; // stored
@@ -114,6 +117,9 @@ let initState: IAppState = {
   search: "",
   itemInEdit: undefined,
   selectedItemIds: [],
+  selectedNoteId: undefined,
+  searchShowAll: false,
+  duplicateIds: [],
   showArchived: false,
   showNotUsed: false,
   sidebarCollapsed: false, //should be named "sidebarCollapsable"
@@ -305,6 +311,7 @@ export type GridDropTarget =
   | { kind: "column-end"; row: number; col: number }
   | { kind: "new-column"; row: number; col: number } // a new column at this index of the row
   | { kind: "new-row" }
+  | { kind: "space"; spaceId: number } // dropped onto the tab of another space
 
 export const DEFAULT_COLUMN_SPAN = 2
 export const MIN_COLUMN_SPAN = 1
@@ -1077,6 +1084,11 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       if (!folder || folder.spaceId === undefined) {
         return state
       }
+      if (action.target.kind === "space") {
+        return action.target.spaceId === folder.spaceId
+          ? state
+          : stateReducer0(state, { type: Action.MoveFolderToSpace, folderId: folder.id, spaceId: action.target.spaceId })
+      }
       const spaceId = folder.spaceId
       const target = action.target
       let folders = state.folders.filter(f => f.id !== folder.id)
@@ -1301,7 +1313,7 @@ export function migrateSpaces(state: { folders: IFolder[], spaces: ISpace[], cur
 }
 
 export function isFilteringActive(appState: IAppState): boolean {
-  return appState.search !== "" || appState.tagFilter !== undefined
+  return (appState.search !== "" && !appState.searchShowAll) || appState.tagFilter !== undefined
 }
 
 export function getFolderById(state: IAppState, folderId: number): IFolder | undefined {

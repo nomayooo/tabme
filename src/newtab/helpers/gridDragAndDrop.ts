@@ -65,6 +65,15 @@ export function runGridFolderDrag(
     indicator!.style.display = "none"
     setHighlight(undefined)
 
+    const spaceTabs = Array.from(document.querySelectorAll(".btn__space[data-space-id]")) as HTMLElement[]
+    for (const tab of spaceTabs) {
+      const r = tab.getBoundingClientRect()
+      if (x >= r.left && x <= r.right && y >= r.top - 6 && y <= r.bottom + 6) {
+        setHighlight(tab)
+        return { kind: "space", spaceId: parseInt(tab.dataset.spaceId!, 10) }
+      }
+    }
+
     const newRow = document.querySelector(".grid-new-row") as HTMLElement | null
     if (newRow) {
       const r = newRow.getBoundingClientRect()

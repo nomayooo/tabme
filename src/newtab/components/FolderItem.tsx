@@ -127,6 +127,7 @@ export function FolderItem(props: {
       + (props.item.archived ? "archived " : "")
       + (props.item.isSection ? "section " : "")
       + (props.appState.selectedItemIds.includes(props.item.id) ? "multi-selected " : "")
+      + (props.appState.duplicateIds.includes(props.item.id) ? "duplicate " : "")
     }>
       {showMenu && !props.item.isSection && multiSelected ? (
         <SelectionMenu appState={props.appState} onClose={() => setShowMenu(false)}/>

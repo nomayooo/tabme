@@ -1,18 +1,20 @@
 import React, { useEffect } from "react"
 
 const SHORTCUTS: [string, string][] = [
-  ["Start typing", "Search"],
-  ["Ctrl/⌘ + K  or  /", "Focus search"],
-  ["Esc", "Clear search and tag filter"],
-  ["Alt + 1…9", "Switch space"],
+  ["Start typing", "Search saved tabs"],
+  ["Ctrl/⌘ + F  or  /", "Focus the search"],
+  ["Esc", "Clear search, tag filter and selection"],
+  ["Ctrl + 1…9", "Switch space"],
+  ["Shift + click", "Select several bookmarks or tabs"],
   ["Alt + N", "Add sticky note"],
+  ["Delete / Ctrl/⌘ + D", "Delete / duplicate the selected sticky note"],
   ["Arrow keys", "Move between bookmarks"],
   ["Enter", "Open the selected bookmark"],
   ["Double-click empty area", "Add sticky note"]
 ]
 
 const BROWSER_SHORTCUTS: [string, string][] = [
-  ["Alt + T", "Open Tabme side panel"],
+  ["Alt + T", "Open or close the Tabme side panel"],
   ["Alt + U", "Open Tabme dashboard"]
 ]
 
