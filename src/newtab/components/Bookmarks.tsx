@@ -43,7 +43,8 @@ export function Bookmarks(props: {
   useEffect(() => {
     const spaceId = props.appState.currentSpaceId
     if (props.appState.folders.some(f => f.spaceId === spaceId && !f.grid)) {
-      const width = boardRef.current?.clientWidth || boardWidth
+      // measured from the window, because the panel may still be sliding in
+      const width = window.innerWidth - (props.appState.sidebarCollapsed ? 0 : PANEL_WIDTH)
       dispatch({ type: Action.EnsureGrid, spaceId, capacity: Math.floor((width - 40) / (COLUMN_BASE_WIDTH + DEFAULT_COLUMN_SPAN * COLUMN_SPAN_STEP)) })
     }
   })
@@ -648,6 +649,7 @@ export function Bookmarks(props: {
 }
 
 
+const PANEL_WIDTH = 360 // the Open tabs panel
 const COLUMN_BASE_WIDTH = 252
 const COLUMN_SPAN_STEP = 60 // width of a column is COLUMN_BASE_WIDTH + span * COLUMN_SPAN_STEP
 
