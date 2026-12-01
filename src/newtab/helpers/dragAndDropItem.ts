@@ -333,8 +333,10 @@ function isDraggableFolderHeader(targetElement: HTMLElement | null): boolean {
   return targetElement ? targetElement.classList.contains("draggable-folder") : false
 }
 
+// true for a click on a button inside a bookmark (or on an icon inside that button)
 function doStopPropagation(targetElement: HTMLElement | null): boolean {
-  return targetElement ? targetElement.classList.contains("stop-dad-propagation") : false
+  const closest = targetElement?.closest(".stop-dad-propagation, .draggable-item")
+  return !!closest && closest.classList.contains("stop-dad-propagation")
 }
 
 function getFolderId(dropAreaElement: HTMLElement): number {
