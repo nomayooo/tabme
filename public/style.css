@@ -4277,3 +4277,26 @@ body.dark-theme {
 .folder-item .folder-item__menu:hover .icon {
     opacity: 1;
 }
+
+/* close button of an open bookmark: a plain "×" like 1.61 (no circle) */
+.folder-item .btn__close-tab {
+    width: 24px;
+    min-width: 24px;
+    height: 30px;
+    margin: -5px 0 -5px 4px;
+    padding: 10px 7px;
+    border: none;
+    background: transparent;
+    color: var(--main-text-color);
+    cursor: pointer;
+}
+
+.folder-item .btn__close-tab svg {
+    display: block;
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.folder-item .btn__close-tab:hover svg {
+    opacity: 1;
+}

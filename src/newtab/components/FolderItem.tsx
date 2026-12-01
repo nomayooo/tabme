@@ -199,9 +199,13 @@ export function FolderItem(props: {
         }
         {
           folderItemOpened ? <button className="btn__close-tab stop-dad-propagation"
-                                     title="Close the Tab"
+                                     title="Close tab"
                                      onClick={onCloseTab}
-          ><span>✕</span></button> : null
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+              <path d="M1 1l8 8M9 1L1 9"/>
+            </svg>
+          </button> : null
         }
       </div>
     </div>
