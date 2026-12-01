@@ -3828,3 +3828,20 @@ body.dragging .otp-favorites {
     outline: 2px dashed var(--accent-color);
     outline-offset: -2px;
 }
+
+/* bookmarks selected with Shift+click */
+.folder-item.multi-selected .folder-item__inner,
+.folder-item.multi-selected:hover .folder-item__inner {
+    background-color: rgb(209 224 255 / 80%);
+}
+
+body.dark-theme .folder-item.multi-selected .folder-item__inner {
+    background-color: rgba(102, 140, 255, 0.3);
+}
+
+.dropdown-menu__caption {
+    padding: 4px 10px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted-text-color);
+}

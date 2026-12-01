@@ -71,6 +71,7 @@ export type IAppState = {
   lastActiveTabIds: number[]
   search: string;
   itemInEdit: undefined | number,
+  selectedItemIds: number[], // bookmarks selected with Shift+click
   showArchived: boolean;
   showNotUsed: boolean;
   sidebarCollapsed: boolean; // stored
@@ -112,6 +113,7 @@ let initState: IAppState = {
   lastActiveTabIds: [],
   search: "",
   itemInEdit: undefined,
+  selectedItemIds: [],
   showArchived: false,
   showNotUsed: false,
   sidebarCollapsed: false, //should be named "sidebarCollapsable"
@@ -207,6 +209,12 @@ export enum Action {
   // import
   ImportBackup = "import-backup",
   DeleteAllData = "delete-all-data",
+
+  // moving and grouping bookmarks
+  MoveItems = "move-items",
+  AddItemsToFolder = "add-items-to-folder",
+  GroupItems = "group-items",
+  UngroupSection = "ungroup-section",
 }
 
 export type FoldersAction =
@@ -278,7 +286,11 @@ export type FoldersAction =
   | { type: Action.UpdateNote; noteId: number; props: Partial<IStickyNote> }
   | { type: Action.DeleteNote; noteId: number }
   | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] }
-  | { type: Action.DeleteAllData };
+  | { type: Action.DeleteAllData }
+  | { type: Action.MoveItems; itemIds: number[]; folderId: number; insertBeforeItemId?: number }
+  | { type: Action.AddItemsToFolder; items: IFolderItem[]; folderId: number; insertBeforeItemId?: number }
+  | { type: Action.GroupItems; itemIds: number[]; title: string; sectionId: number }
+  | { type: Action.UngroupSection; sectionId: number };
 
 export type ActionDispatcher = (action: FoldersAction) => void;
 
@@ -917,6 +929,81 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
     }
 
+    case Action.MoveItems: {
+      // a group (section) is always moved together with its bookmarks
+      const ids = new Set<number>()
+      state.folders.forEach(f => f.items.forEach((item, index) => {
+        if (action.itemIds.includes(item.id)) {
+          ids.add(item.id)
+          if (item.isSection) {
+            for (let i = index + 1; i < f.items.length && !f.items[i].isSection; i++) {
+              ids.add(f.items[i].id)
+            }
+          }
+        }
+      }))
+      const moving: IFolderItem[] = []
+      state.folders.forEach(f => f.items.forEach(item => ids.has(item.id) && moving.push(item)))
+      if (moving.length === 0 || !state.folders.some(f => f.id === action.folderId)) {
+        return state
+      }
+      // the anchor must not be one of the moved items
+      let anchorId = action.insertBeforeItemId
+      const target = state.folders.find(f => f.id === action.folderId)!
+      if (anchorId !== undefined && ids.has(anchorId)) {
+        const start = target.items.findIndex(i => i.id === anchorId)
+        anchorId = target.items.slice(start).find(i => !ids.has(i.id))?.id
+      }
+      const folders = state.folders.map(f => f.items.some(i => ids.has(i.id)) ? { ...f, items: f.items.filter(i => !ids.has(i.id)) } : f)
+      return {
+        ...state,
+        selectedItemIds: [],
+        folders: folders.map(f => f.id === action.folderId ? insertItemsIntoFolder(f, moving, anchorId) : f)
+      }
+    }
+
+    case Action.AddItemsToFolder: {
+      return {
+        ...state,
+        folders: state.folders.map(f => f.id === action.folderId ? insertItemsIntoFolder(f, action.items, action.insertBeforeItemId) : f)
+      }
+    }
+
+    case Action.GroupItems: {
+      // selected bookmarks of one folder become a new group at the end of the folder
+      const folder = state.folders.find(f => f.items.some(i => action.itemIds.includes(i.id)))
+      if (!folder) {
+        return state
+      }
+      const grouped = folder.items.filter(i => action.itemIds.includes(i.id) && !i.isSection)
+      const section: IFolderItem = { id: action.sectionId, favIconUrl: "", title: action.title, url: "", isSection: true }
+      return {
+        ...state,
+        selectedItemIds: [],
+        folders: updateFolder(state.folders, folder.id, f => ({
+          ...f,
+          items: [...f.items.filter(i => !grouped.includes(i)), section, ...grouped]
+        }))
+      }
+    }
+
+    case Action.UngroupSection: {
+      // bookmarks of the group stay in the folder, before the first group, so they don't join another group
+      const folder = state.folders.find(f => f.items.some(i => i.id === action.sectionId))
+      if (!folder) {
+        return state
+      }
+      const index = folder.items.findIndex(i => i.id === action.sectionId)
+      const groupItems: IFolderItem[] = []
+      for (let i = index + 1; i < folder.items.length && !folder.items[i].isSection; i++) {
+        groupItems.push(folder.items[i])
+      }
+      const rest = folder.items.filter(i => i.id !== action.sectionId && !groupItems.includes(i))
+      const firstSection = rest.findIndex(i => i.isSection)
+      const items = firstSection === -1 ? [...rest, ...groupItems] : [...rest.slice(0, firstSection), ...groupItems, ...rest.slice(firstSection)]
+      return { ...state, folders: updateFolder(state.folders, folder.id, { items }) }
+    }
+
     default:
       throw new Error("Unknown action")
   }
@@ -957,6 +1044,22 @@ function updateFolderItem(
 
     return { ...folder, items }
   })
+}
+
+// Inserts items before the given item (or at the end). Groups are never inserted into the middle of
+// another group: in that case they go after that group.
+function insertItemsIntoFolder(folder: IFolder, items: IFolderItem[], insertBeforeItemId?: number): IFolder {
+  let index = insertBeforeItemId === undefined ? -1 : folder.items.findIndex(i => i.id === insertBeforeItemId)
+  if (index === -1) {
+    index = folder.items.length
+  }
+  const insertsGroup = items.some(i => i.isSection)
+  const insideGroup = folder.items.slice(0, index).some(i => i.isSection) && index < folder.items.length && !folder.items[index].isSection
+  if (insertsGroup && insideGroup) {
+    const next = folder.items.findIndex((i, n) => n > index && i.isSection)
+    index = next === -1 ? folder.items.length : next
+  }
+  return { ...folder, items: [...folder.items.slice(0, index), ...items, ...folder.items.slice(index)] }
 }
 
 function mapAllItems(folders: IFolder[], fn: (item: IFolderItem) => IFolderItem): IFolder[] {

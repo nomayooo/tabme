@@ -61,6 +61,9 @@ export function KeyboardSearch(props: {
             dispatch({ type: Action.UpdateSearch, value: "" })
             dispatch({ type: Action.UpdateAppState, newState: { tagFilter: undefined, tabSearch: "" } })
           }
+          if (props.appState.selectedItemIds.length > 0) {
+            dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
+          }
           activeEl?.blur()
         }
         return

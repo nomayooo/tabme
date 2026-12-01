@@ -34,13 +34,11 @@ export function Sidebar(props: {
     if (folderId === NEW_FOLDER_ID) {
       folderId = createFolder(dispatch, request.newFolderTitle || "New folder")
     }
-    request.items.forEach(item => {
-      dispatch({
-        type: Action.AddBookmarkToFolder,
-        folderId,
-        itemIdInsertAfter: request.insertBeforeItemId,
-        item
-      })
+    dispatch({
+      type: Action.AddItemsToFolder,
+      folderId,
+      items: request.items,
+      insertBeforeItemId: request.insertBeforeItemId
     })
     if (request.scrollIntoView) {
       setTimeout(() => document.querySelector(`.folder[data-folder-id="${folderId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50)

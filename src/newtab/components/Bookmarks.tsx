@@ -69,16 +69,14 @@ export function Bookmarks(props: {
             folderId = createFolder(dispatch)
           }
 
+          // all selected bookmarks are moved together; a group moves with its bookmarks
+          const selection = props.appState.selectedItemIds
+          const itemIds = selection.includes(targetId) && selection.length > 1 ? selection : [targetId]
           dispatch({
-            type: Action.DeleteFolderItem,
-            itemId: targetId
-          })
-
-          dispatch({
-            type: Action.AddBookmarkToFolder,
+            type: Action.MoveItems,
+            itemIds,
             folderId,
-            itemIdInsertAfter,
-            item: targetItem
+            insertBeforeItemId: itemIdInsertAfter
           })
         }
         setMouseDownEvent(undefined)
@@ -97,6 +95,19 @@ export function Bookmarks(props: {
       }
       const onClick = (targetId: number) => {
         const targetItem = findItemById(props.appState, targetId)
+        if (mouseDownEvent.shiftKey && targetItem && !targetItem.isSection) {
+          // Shift+click selects several bookmarks
+          const selection = props.appState.selectedItemIds
+          dispatch({
+            type: Action.UpdateAppState,
+            newState: { selectedItemIds: selection.includes(targetId) ? selection.filter(id => id !== targetId) : [...selection, targetId] }
+          })
+          setMouseDownEvent(undefined)
+          return
+        }
+        if (props.appState.selectedItemIds.length > 0) {
+          dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
+        }
         if (targetItem?.isSection) {
           onRenameSection(targetItem)
         } else if (isCustomActionItem(targetItem) && targetItem?.url) {
@@ -149,6 +160,11 @@ export function Bookmarks(props: {
   }
 
   function onMouseDown(e: React.MouseEvent) {
+    // a click on an empty part of the board clears the selection of bookmarks
+    const target = e.target as HTMLElement
+    if (!e.shiftKey && props.appState.selectedItemIds.length > 0 && !target.closest(".folder-item, .dropdown-menu")) {
+      dispatch({ type: Action.UpdateAppState, newState: { selectedItemIds: [] } })
+    }
     if (props.appState.itemInEdit === undefined) {
       setMouseDownEvent(e)
       blurSearch(e)
