@@ -3284,3 +3284,57 @@ input.tab-search,
 .inbox-item--active:hover {
     background-color: var(--tab-row-active-color);
 }
+
+/* ---- Collapsed sidebar: hidden completely, a handle at the left edge opens it ---- */
+.collapsible-sidebar .bookmarks-box {
+    padding-left: 0;
+}
+
+.sidebar-reopen {
+    position: fixed;
+    top: 50%;
+    left: 0;
+    z-index: 7;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 5px 12px;
+    border: 1px solid var(--border-color);
+    border-left: none;
+    border-radius: 0 10px 10px 0;
+    background-color: var(--sidebar-background-color);
+    box-shadow: var(--shadow-medium);
+    color: var(--icon-color);
+    font-family: var(--font-family);
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition: padding-left 100ms, color 100ms;
+}
+
+.sidebar-reopen:hover {
+    padding-left: 9px;
+    color: var(--accent-color);
+}
+
+.sidebar-reopen__label {
+    font-size: 12px;
+    font-weight: 600;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+}
+
+.app-sidebar {
+    animation: sidebar-slide-in 140ms ease-out;
+}
+
+@keyframes sidebar-slide-in {
+    from {
+        margin-left: -120px;
+        opacity: 0;
+    }
+    to {
+        margin-left: 0;
+        opacity: 1;
+    }
+}

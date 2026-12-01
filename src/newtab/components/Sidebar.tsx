@@ -33,33 +33,6 @@ export function Sidebar(props: {
 }) {
 
   const { dispatch } = useContext(DispatchContext)
-  // the sidebar also stays open while searching, because the search field is in it
-  const keepSidebarOpened = !props.appState.sidebarCollapsed || props.appState.sidebarHovered || props.appState.tabSearch !== ""
-  const sidebarClassName = keepSidebarOpened ? "" : "collapsed"
-
-  const onSidebarMouseEnter = () => {
-    if (!props.appState.sidebarCollapsed) {
-      return
-    }
-
-    dispatch({
-      type: Action.UpdateAppState,
-      newState: { sidebarHovered: true }
-    })
-  }
-
-  const onSidebarMouseLeave = (e: any) => {
-    if (!props.appState.sidebarCollapsed) {
-      return
-    }
-
-    if (e.relatedTarget.id !== "toggle-sidebar-btn") {
-      dispatch({
-        type: Action.UpdateAppState,
-        newState: { sidebarHovered: false }
-      })
-    }
-  }
 
   function onToggleSidebar() {
     dispatch({
@@ -70,15 +43,25 @@ export function Sidebar(props: {
     })
   }
 
+  // a collapsed sidebar is hidden completely, only a small button at the edge of the window opens it again
+  if (props.appState.sidebarCollapsed) {
+    return <button className="sidebar-reopen"
+                   title="Show open tabs"
+                   onClick={onToggleSidebar}>
+      <IconChevronRight size={22}/>
+      <span className="sidebar-reopen__label">Open tabs</span>
+    </button>
+  }
+
   return (
-    <div className={"app-sidebar " + sidebarClassName} onMouseEnter={onSidebarMouseEnter} onMouseLeave={onSidebarMouseLeave}>
+    <div className="app-sidebar">
       <div className="sidebar-search">
         <SearchBox search={props.appState.tabSearch}/>
         <button id="toggle-sidebar-btn"
                 className={"btn__icon btn__collapse-sidebar"}
                 onClick={onToggleSidebar}
-                title={props.appState.sidebarCollapsed ? "Keep the sidebar open" : "Hide the sidebar"}>
-          {props.appState.sidebarCollapsed ? <IconChevronRight size={22}/> : <IconChevronLeft size={22}/>}
+                title="Hide open tabs">
+          <IconChevronLeft size={22}/>
         </button>
       </div>
       <h1>
