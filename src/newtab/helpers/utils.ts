@@ -469,12 +469,19 @@ export function getTabGroupColor(hex: string | undefined): string {
 }
 
 // Open links as a Chrome Tab Group
-export function openAsTabGroup(items: IFolderItem[], title: string, color?: string) {
+export function openAsTabGroup(items: IFolderItem[], title: string, color?: string, inNewWindow = false) {
   const urls = items.filter(i => !i.isSection && !i.archived && i.url && !isCustomActionItem(i)).map(i => i.url)
   if (urls.length === 0) {
     return
   }
-  const chromeAny: any = chrome
+  if (inNewWindow) {
+    // the tabs are created in a new window and grouped there
+    chrome.windows.create({ url: urls, focused: true }, (w) => {
+      const tabIds = (w?.tabs ?? []).map(t => t.id!).filter(tabId => tabId !== undefined)
+      groupTabs(tabIds, title, color)
+    })
+    return
+  }
   const tabIds: number[] = []
   let created = 0
   urls.forEach((url, index) => {
@@ -482,16 +489,21 @@ export function openAsTabGroup(items: IFolderItem[], title: string, color?: stri
       tabIds[index] = tab.id!
       created++
       if (created === urls.length) {
-        if (!chromeAny.tabs.group) {
-          return // tab groups are not supported in this browser
-        }
-        chromeAny.tabs.group({ tabIds }, (groupId: number) => {
-          if (chromeAny.tabGroups) {
-            chromeAny.tabGroups.update(groupId, { title, color: getTabGroupColor(color), collapsed: false })
-          }
-        })
+        groupTabs(tabIds, title, color)
       }
     })
+  })
+}
+
+function groupTabs(tabIds: number[], title: string, color?: string) {
+  const chromeAny: any = chrome
+  if (!chromeAny.tabs.group || tabIds.length === 0) {
+    return // tab groups are not supported in this browser
+  }
+  chromeAny.tabs.group({ tabIds }, (groupId: number) => {
+    if (chromeAny.tabGroups) {
+      chromeAny.tabGroups.update(groupId, { title, color: getTabGroupColor(color), collapsed: false })
+    }
   })
 }
 

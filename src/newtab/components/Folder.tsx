@@ -2,8 +2,8 @@ import React, { useContext, useState } from "react"
 import { InlineInput } from "./InlineInput"
 import { IconMore } from "./Icons"
 import { IFolder } from "../helpers/types"
-import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
-import { Action, DispatchContext, IAppState, isFilteringActive } from "../state"
+import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
@@ -125,10 +125,7 @@ export function Folder(props: {
 
   const filtering = isFilteringActive(props.appState)
   // with "Show all bookmarks" the search only highlights matches
-  let folderItems = filterItemsBySearch(props.folder.items, props.appState.searchShowAll ? "" : props.appState.search)
-  if (props.appState.tagFilter) {
-    folderItems = folderItems.filter(i => i.tags?.includes(props.appState.tagFilter!))
-  }
+  let folderItems = getMatchingItems(props.folder, props.appState)
 
   // hide items of collapsed groups (except during search, so found items are visible)
   if (!filtering) {

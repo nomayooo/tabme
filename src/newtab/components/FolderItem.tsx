@@ -4,7 +4,7 @@ import { hlSearch, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNe
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { BookmarkMenu, SelectionMenu } from "./BookmarkMenu"
-import { IconMore } from "./Icons"
+import { IconMore, IconNewTab } from "./Icons"
 import { Favicon } from "./Favicon"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
@@ -72,9 +72,9 @@ export function FolderItem(props: {
     openAllInNewTabs(getGroupItems(props.folder, props.item.id))
   }
 
-  function onOpenGroupAsTabGroup() {
+  function onOpenGroupAsTabGroup(inNewWindow = false) {
     setShowMenu(false)
-    openAsTabGroup(getGroupItems(props.folder, props.item.id), props.item.title, props.folder.color)
+    openAsTabGroup(getGroupItems(props.folder, props.item.id), props.item.title, props.folder.color, inNewWindow)
   }
 
   function onUngroup() {
@@ -141,8 +141,10 @@ export function FolderItem(props: {
       {showMenu && props.item.isSection ? (
         <DropdownMenu onClose={() => setShowMenu(false)} className={"dropdown-menu--folder-section"}>
           <button className="dropdown-menu__button" onClick={() => onToggleGroupCollapsed()}>{props.item.collapsed ? "Expand" : "Collapse"}</button>
-          <button className="dropdown-menu__button" onClick={onOpenGroup}>Open All Tabs</button>
-          <button className="dropdown-menu__button" onClick={onOpenGroupAsTabGroup}>Open as Tab Group</button>
+          <div className="dropdown-menu__caption">Open</div>
+          <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onOpenGroupAsTabGroup()}>in group</button>
+          <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onOpenGroupAsTabGroup(true)}>in group in new window</button>
+          <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={onOpenGroup}>ungrouped</button>
           <button className="dropdown-menu__button" onClick={onRenameItem}>Rename</button>
           <button className="dropdown-menu__button" onClick={onUngroup}>Ungroup (keep bookmarks)</button>
           <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDeleteGroupWithItems}>Delete group</button>
@@ -172,6 +174,16 @@ export function FolderItem(props: {
                        search={props.appState.search}
                        saveTitle={trySaveTitle}
         />
+        {
+          props.item.isSection && !props.inEdit
+            ? <button className="folder-item__open-group stop-dad-propagation"
+                      title="Open as group"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onOpenGroupAsTabGroup()
+                      }}><IconNewTab size={18}/></button>
+            : null
+        }
         {
           !props.inEdit && props.item.tags && props.item.tags.length > 0
             ? <span className="folder-item__tags">

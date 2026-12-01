@@ -4198,3 +4198,30 @@ body.grid-dragging .grid-column__resize {
 .folder-item .folder-item__menu:hover {
     background-color: var(--button-hover-background-color);
 }
+
+/* "Open as group" button, shown when hovering a group */
+.folder-item__open-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    margin: -4px 0 -4px auto;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--icon-color);
+    cursor: pointer;
+    visibility: hidden;
+}
+
+.folder-item.section:hover .folder-item__open-group {
+    visibility: visible;
+}
+
+.folder-item__open-group:hover {
+    background-color: var(--item-hover-background-color);
+    color: var(--accent-color);
+}

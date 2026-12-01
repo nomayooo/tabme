@@ -1,6 +1,6 @@
 import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISpace, IStickyNote } from "./helpers/types"
 import { TabGroupInfo } from "./helpers/tabs"
-import { applyTheme, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
+import { applyTheme, filterItemsBySearch, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
 import Tab = chrome.tabs.Tab
 import { createContext } from "react"
@@ -1302,6 +1302,34 @@ export function migrateSpaces(state: { folders: IFolder[], spaces: ISpace[], cur
   if (!state.spaces.some(s => s.id === state.currentSpaceId)) {
     state.currentSpaceId = state.spaces[0].id
   }
+}
+
+// Bookmarks of a folder that match the search and the tag filter.
+// When the folder name matches the search, all its bookmarks are shown.
+export function getMatchingItems(folder: IFolder, appState: Pick<IAppState, "search" | "searchShowAll" | "tagFilter">): IFolderItem[] {
+  const search = appState.searchShowAll ? "" : appState.search.trim().toLowerCase()
+  let items = folder.items
+  if (search !== "" && !folder.title.toLowerCase().includes(search)) {
+    // matching bookmarks, and whole groups whose name matches
+    const matching = new Set(filterItemsBySearch(items, search).map(i => i.id))
+    let groupMatches = false
+    items = items.filter(i => {
+      if (i.isSection) {
+        groupMatches = matching.has(i.id)
+        return groupMatches
+      }
+      return groupMatches || matching.has(i.id)
+    })
+  }
+  if (appState.tagFilter) {
+    items = items.filter(i => i.tags?.includes(appState.tagFilter!))
+  }
+  return items
+}
+
+// whether the folder is shown while searching or filtering by tag
+export function folderMatchesFilter(folder: IFolder, appState: IAppState): boolean {
+  return !isFilteringActive(appState) || getMatchingItems(folder, appState).some(i => !i.isSection)
 }
 
 export function isFilteringActive(appState: IAppState): boolean {
