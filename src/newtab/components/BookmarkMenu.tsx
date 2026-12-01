@@ -122,18 +122,6 @@ export function BookmarkMenu(props: {
     props.onClose()
   }
 
-  function onArchiveOrRestore() {
-    const archived = !props.item.archived
-    dispatch({
-      type: Action.UpdateFolderItem,
-      folderId: props.folder.id,
-      itemId: props.item.id,
-      archived
-    })
-    showMessageWithUndo(archived ? "Bookmark has been archived" : "Bookmark has been restored", dispatch)
-    props.onClose()
-  }
-
   function onDelete() {
     dispatch({ type: Action.DeleteFolderItem, itemId: props.item.id })
     showMessageWithUndo("Bookmark has been deleted", dispatch)
@@ -210,7 +198,6 @@ export function BookmarkMenu(props: {
         : null
     }
     <button className="dropdown-menu__button" onClick={onDuplicate}>Duplicate</button>
-    <button className="dropdown-menu__button" onClick={onArchiveOrRestore}>{props.item.archived ? "Restore" : "Archive"}</button>
     <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete</button>
   </DropdownMenu>
 }

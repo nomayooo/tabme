@@ -3,7 +3,7 @@ import { InlineInput } from "./InlineInput"
 import { IconMore } from "./Icons"
 import { IFolder } from "../helpers/types"
 import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
-import { Action, canShowArchived, DispatchContext, IAppState, isFilteringActive } from "../state"
+import { Action, DispatchContext, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
@@ -22,15 +22,6 @@ export function Folder(props: {
   }
 
   function onDelete() {
-    const archivedItemsCount = props.folder.items.filter(item => item.archived).length
-    if (archivedItemsCount > 0) {
-      const itemsText = archivedItemsCount > 1 ? "items" : "item"
-      const res = confirm(`Folder contains ${archivedItemsCount} hidden ${itemsText}. Do you still want to delete it?`)
-      if (!res) {
-        return
-      }
-    }
-
     dispatch({
       type: Action.DeleteFolder,
       folderId: props.folder.id
@@ -60,19 +51,6 @@ export function Folder(props: {
       type: Action.UpdateAppState,
       newState: { itemInEdit: undefined }
     })
-  }
-
-  function onArchiveOrRestore() {
-    const newArchiveState = !props.folder.archived
-    dispatch({
-      type: Action.UpdateFolderArchived,
-      folderId: props.folder.id,
-      archived: newArchiveState
-    })
-
-    const message = `Folder has been ${newArchiveState ? "archived" : "restored"}`
-    showMessageWithUndo(message, dispatch)
-    closeMenu()
   }
 
   function onAddSection() {
@@ -148,7 +126,6 @@ export function Folder(props: {
   const filtering = isFilteringActive(props.appState)
   // with "Show all bookmarks" the search only highlights matches
   let folderItems = filterItemsBySearch(props.folder.items, props.appState.searchShowAll ? "" : props.appState.search)
-    .filter(i => canShowArchived(props.appState) || !i.archived)
   if (props.appState.tagFilter) {
     folderItems = folderItems.filter(i => i.tags?.includes(props.appState.tagFilter!))
   }
@@ -167,12 +144,11 @@ export function Folder(props: {
 
   const folderIsEmptyDuringSearch = filtering && folderItems.length === 0
   const collapsed = !!props.folder.collapsed && !filtering
-  const bookmarksCount = props.folder.items.filter(i => !i.isSection && (canShowArchived(props.appState) || !i.archived)).length
+  const bookmarksCount = props.folder.items.filter(i => !i.isSection).length
 
   const folderClassName = `folder
   ${props.folder.twoColumn ? "two-column" : ""}
   ${folderIsEmptyDuringSearch ? "folder--empty" : ""}
-  ${props.folder.archived ? "archived" : ""}
   ${collapsed ? "folder--collapsed" : ""}
   `
   const folderBackgroundColor = folderIsEmptyDuringSearch ? EMPTY_FOLDER_COLOR : props.folder.color || DEFAULT_FOLDER_COLOR
@@ -193,7 +169,7 @@ export function Folder(props: {
                              placeholder="Folder name"
                              onSave={onSaveTitle}
                              onCancel={onStopEditingTitle}/>
-              : <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}{props.folder.archived ? " [archived]" : ""}</span>
+              : <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}</span>
           }
           <span className="folder-title__button" title="Folder menu" onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/></span>
         </span>
@@ -236,7 +212,6 @@ export function Folder(props: {
                                                onClick={() => onMoveToSpace(s.id)}>→ {s.title}</button>)
                 : null
             }
-            <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={onArchiveOrRestore}>{props.folder.archived ? "Restore" : "Archive"}</button>
             <div className="dropdown-menu__separator"/>
             <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete</button>
           </DropdownMenu>

@@ -124,7 +124,6 @@ export function FolderItem(props: {
     <div className={
       "folder-item "
       + (showMenu ? "selected " : "")
-      + (props.item.archived ? "archived " : "")
       + (props.item.isSection ? "section " : "")
       + (props.appState.selectedItemIds.includes(props.item.id) ? "multi-selected " : "")
       + (props.appState.duplicateIds.includes(props.item.id) ? "duplicate " : "")
@@ -152,7 +151,7 @@ export function FolderItem(props: {
 
       <button className="folder-item__menu"
               title="Edit bookmark"
-              onClick={() => setShowMenu(!showMenu)}><IconMore size={16}/>
+              onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/>
       </button>
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
