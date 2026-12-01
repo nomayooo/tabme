@@ -4173,3 +4173,28 @@ body.grid-dragging .grid-column__resize {
 .search-box--board {
     min-width: 120px;
 }
+
+/* "⋯" menu button of a bookmark, same size as in Tabme 1.61 */
+.folder-item .folder-item__menu {
+    width: 28px;
+    min-width: 28px;
+    height: 28px;
+    margin-top: 1px;
+    margin-left: -6px;
+    margin-right: 2px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background-color: var(--popup-background-color);
+    color: var(--main-text-color);
+    box-shadow: 0 0 0 1px var(--border-color);
+}
+
+.folder-item .folder-item__menu .icon {
+    width: 20px;
+    height: 20px;
+}
+
+.folder-item .folder-item__menu:hover {
+    background-color: var(--button-hover-background-color);
+}
