@@ -5,6 +5,7 @@ import { genUniqId } from "../helpers/utils"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { ISpace } from "../helpers/types"
 import { InlineInput } from "./InlineInput"
+import { IconPlus } from "./Icons"
 
 export function SpacesBar(props: {
   appState: IAppState
@@ -103,7 +104,7 @@ export function SpacesBar(props: {
                        placeholder="New space name"
                        onSave={onCreate}
                        onCancel={() => setCreating(false)}/>
-        : <button className="btn__setting btn__space-add" title="Add new space" onClick={() => setCreating(true)}>+</button>
+        : <button className="btn__setting btn__space-add" title="Add new space" onClick={() => setCreating(true)}><IconPlus size={20}/></button>
     }
 
     {menuSpace ? (

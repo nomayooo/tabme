@@ -1,0 +1,204 @@
+import React, { useContext, useState } from "react"
+import { IFolder, IFolderItem } from "../helpers/types"
+import { Action, DispatchContext, getAllTags, getSpaceFolders, IAppState, normalizeTag } from "../state"
+import { DropdownMenu } from "./DropdownMenu"
+import { showMessage, showMessageWithUndo } from "../helpers/actions"
+import { genUniqId } from "../helpers/utils"
+import { IconTag } from "./Icons"
+
+/**
+ * Menu of a bookmark: edit title, URL and tags right in the menu, plus actions.
+ */
+export function BookmarkMenu(props: {
+  item: IFolderItem
+  folder: IFolder
+  appState: IAppState
+  onClose: () => void
+}) {
+  const { dispatch } = useContext(DispatchContext)
+  const [title, setTitle] = useState(props.item.title)
+  const [url, setUrl] = useState(props.item.url)
+  const [newTag, setNewTag] = useState("")
+  const [showFolders, setShowFolders] = useState(false)
+
+  const itemTags = props.item.tags ?? []
+  const allTags = getAllTags(props.appState.folders).map(t => t.tag)
+  const tagsToShow = Array.from(new Set([...itemTags, ...allTags]))
+  const otherFolders = getSpaceFolders(props.appState).filter(f => f.id !== props.folder.id && !f.archived)
+
+  function update(newProps: { newTitle?: string, url?: string, tags?: string[] }) {
+    dispatch({
+      type: Action.UpdateFolderItem,
+      folderId: props.folder.id,
+      itemId: props.item.id,
+      ...newProps
+    })
+  }
+
+  function saveTitle() {
+    const value = title.trim()
+    if (value !== "" && value !== props.item.title) {
+      update({ newTitle: value })
+      showMessageWithUndo("Title has been updated", dispatch)
+    } else {
+      setTitle(props.item.title)
+    }
+  }
+
+  function saveUrl() {
+    let value = url.trim()
+    if (value === "" || value === props.item.url) {
+      setUrl(props.item.url)
+      return
+    }
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+      value = "https://" + value
+    }
+    update({ url: value })
+    setUrl(value)
+    showMessageWithUndo("URL has been updated", dispatch)
+  }
+
+  function onFieldKeyDown(e: React.KeyboardEvent<HTMLInputElement>, save: () => void) {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      save()
+      ;(e.target as HTMLInputElement).blur()
+    }
+  }
+
+  function toggleTag(tag: string) {
+    const tags = itemTags.includes(tag) ? itemTags.filter(t => t !== tag) : [...itemTags, tag]
+    update({ tags })
+  }
+
+  function onAddTag() {
+    const tag = normalizeTag(newTag)
+    setNewTag("")
+    if (tag !== "" && !itemTags.includes(tag)) {
+      update({ tags: [...itemTags, tag] })
+    }
+  }
+
+  function onOpenNewTab() {
+    chrome.tabs.create({ url: props.item.url })
+    props.onClose()
+  }
+
+  function onCopyUrl() {
+    navigator.clipboard.writeText(props.item.url)
+    showMessage("URL has been copied", dispatch)
+    props.onClose()
+  }
+
+  function onMoveTo(target: IFolder) {
+    dispatch({ type: Action.DeleteFolderItem, itemId: props.item.id })
+    dispatch({ type: Action.AddBookmarkToFolder, folderId: target.id, itemIdInsertAfter: undefined, item: props.item })
+    showMessageWithUndo(`Moved to "${target.title}"`, dispatch)
+    props.onClose()
+  }
+
+  function onDuplicate() {
+    const index = props.folder.items.findIndex(i => i.id === props.item.id)
+    const next = props.folder.items[index + 1]
+    dispatch({
+      type: Action.AddBookmarkToFolder,
+      folderId: props.folder.id,
+      itemIdInsertAfter: next?.id, // the item is inserted before this one
+      item: { ...props.item, id: genUniqId() }
+    })
+    showMessageWithUndo("Bookmark has been duplicated", dispatch)
+    props.onClose()
+  }
+
+  function onArchiveOrRestore() {
+    const archived = !props.item.archived
+    dispatch({
+      type: Action.UpdateFolderItem,
+      folderId: props.folder.id,
+      itemId: props.item.id,
+      archived
+    })
+    showMessageWithUndo(archived ? "Bookmark has been archived" : "Bookmark has been restored", dispatch)
+    props.onClose()
+  }
+
+  function onDelete() {
+    dispatch({ type: Action.DeleteFolderItem, itemId: props.item.id })
+    showMessageWithUndo("Bookmark has been deleted", dispatch)
+    props.onClose()
+  }
+
+  return <DropdownMenu onClose={props.onClose} className="dropdown-menu--folder-item dropdown-menu--bookmark">
+    <div className="bookmark-form" onMouseDown={e => e.stopPropagation()}>
+      <label className="bookmark-form__row">
+        <span className="bookmark-form__label">Title</span>
+        <input className="bookmark-form__input"
+               value={title}
+               autoFocus
+               onChange={e => setTitle(e.target.value)}
+               onBlur={saveTitle}
+               onKeyDown={e => onFieldKeyDown(e, saveTitle)}/>
+      </label>
+      <label className="bookmark-form__row">
+        <span className="bookmark-form__label">URL</span>
+        <input className="bookmark-form__input"
+               value={url}
+               onChange={e => setUrl(e.target.value)}
+               onBlur={saveUrl}
+               onKeyDown={e => onFieldKeyDown(e, saveUrl)}/>
+      </label>
+      <div className="bookmark-form__row bookmark-form__row--tags">
+        <span className="bookmark-form__label">Tags</span>
+        <div className="bookmark-form__tags">
+          <div className="bookmark-form__tag-input-row">
+            <input className="bookmark-form__input"
+                   placeholder="Type new tag and press Enter"
+                   value={newTag}
+                   onChange={e => setNewTag(e.target.value)}
+                   onKeyDown={e => onFieldKeyDown(e, onAddTag)}/>
+            <button className="btn__icon btn__icon--small"
+                    title="Edit all tags"
+                    onClick={() => {
+                      props.onClose()
+                      dispatch({ type: Action.UpdateAppState, newState: { showTagsManager: true } })
+                    }}><IconTag size={18}/></button>
+          </div>
+          {
+            tagsToShow.length > 0
+              ? <div className="bookmark-form__tag-list">
+                {tagsToShow.map(tag => (
+                  <span key={tag}
+                        className={"tag-chip" + (itemTags.includes(tag) ? " tag-chip--selected" : "")}
+                        title={itemTags.includes(tag) ? "Remove tag" : "Add tag"}
+                        onClick={() => toggleTag(tag)}>{tag}</span>
+                ))}
+              </div>
+              : null
+          }
+        </div>
+      </div>
+    </div>
+    <button className="dropdown-menu__button" onClick={onOpenNewTab}>Open in New Tab</button>
+    <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
+    {
+      otherFolders.length > 0
+        ? <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowFolders(!showFolders)}>
+          Move to <span>{showFolders ? "↓" : "→"}</span>
+        </button>
+        : null
+    }
+    {
+      showFolders
+        ? otherFolders.map(f => <button key={f.id}
+                                        className="dropdown-menu__button dropdown-menu__button--sub"
+                                        onClick={() => onMoveTo(f)}>
+          <span className="folder-color-dot" style={{ backgroundColor: f.color }}/>{f.title}
+        </button>)
+        : null
+    }
+    <button className="dropdown-menu__button" onClick={onDuplicate}>Duplicate</button>
+    <button className="dropdown-menu__button" onClick={onArchiveOrRestore}>{props.item.archived ? "Restore" : "Archive"}</button>
+    <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete</button>
+  </DropdownMenu>
+}

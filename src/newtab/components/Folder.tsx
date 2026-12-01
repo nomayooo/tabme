@@ -1,7 +1,8 @@
 import React, { useContext, useState } from "react"
 import { InlineInput } from "./InlineInput"
+import { IconMore } from "./Icons"
 import { IFolder } from "../helpers/types"
-import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, canShowArchived, DispatchContext, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
@@ -179,7 +180,7 @@ export function Folder(props: {
 
   return (
     <div className={folderClassName} data-folder-id={props.folder.id}>
-      <h2 style={{ backgroundColor: folderBackgroundColor }} className="draggable-folder" onContextMenu={e => {setShowMenu(!showMenu), e.preventDefault()}}>
+      <h2 style={{ background: folderIsEmptyDuringSearch ? folderBackgroundColor : getFolderGradient(folderBackgroundColor) }} className="draggable-folder" onContextMenu={e => {setShowMenu(!showMenu), e.preventDefault()}}>
         <span className="folder-title">
           <span className="folder-title__collapse"
                 title={collapsed ? "Expand folder" : "Collapse folder"}
@@ -193,7 +194,7 @@ export function Folder(props: {
                              onCancel={onStopEditingTitle}/>
               : <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}{props.folder.archived ? " [archived]" : ""}</span>
           }
-          <span className="folder-title__button" onClick={() => setShowMenu(!showMenu)}>☰</span>
+          <span className="folder-title__button" title="Folder menu" onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/></span>
         </span>
 
         {showMenu ? (

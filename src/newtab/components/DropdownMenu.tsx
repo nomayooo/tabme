@@ -61,7 +61,8 @@ export function DropdownMenu(props: {
           return child
         }
         const el = child as React.ReactElement<any>
-        if (!String(el.props.className ?? "").includes("dropdown-menu__button")) {
+        const isMenuButton = String(el.props.className ?? "").includes("dropdown-menu__button") || (el.type as any)?.isMenuItem
+        if (!isMenuButton) {
           return el // separators and captions are not focusable
         }
         const index = ++buttonIndex

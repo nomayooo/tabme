@@ -36,7 +36,16 @@ module.exports = {
 	},
 	plugins: [
 		new CopyPlugin({
-			patterns: [{from: ".", to: "../", context: "public"}],
+			patterns: [
+				{from: ".", to: "../", context: "public"},
+				// Open Sans font (SIL Open Font License), bundled so it works offline
+				{
+					from: "open-sans-latin-{400,500,600,700}-normal.woff2",
+					to: "../fonts/",
+					context: "node_modules/@fontsource/open-sans/files",
+				},
+				{from: "node_modules/@fontsource/open-sans/LICENSE", to: "../fonts/OpenSans-LICENSE.txt"},
+			],
 			options: {},
 		}),
 	],
