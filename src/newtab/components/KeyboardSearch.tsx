@@ -55,11 +55,11 @@ export function KeyboardSearch(props: {
       // Esc — clear search and tag filter
       if (e.key === "Escape" && !props.appState.showTagsManager) {
         const activeEl = document.activeElement as HTMLElement | null
-        const inSearch = activeEl?.classList.contains("search")
+        const inSearch = activeEl?.classList.contains("search") || activeEl?.classList.contains("tab-search")
         if (!isEditing() || inSearch) {
-          if (props.search !== "" || props.appState.tagFilter) {
+          if (props.search !== "" || props.appState.tagFilter || props.appState.tabSearch) {
             dispatch({ type: Action.UpdateSearch, value: "" })
-            dispatch({ type: Action.UpdateAppState, newState: { tagFilter: undefined } })
+            dispatch({ type: Action.UpdateAppState, newState: { tagFilter: undefined, tabSearch: "" } })
           }
           activeEl?.blur()
         }

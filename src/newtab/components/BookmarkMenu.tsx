@@ -91,6 +91,17 @@ export function BookmarkMenu(props: {
     props.onClose()
   }
 
+  const isFavorite = props.appState.favorites.some(f => f.url === props.item.url)
+
+  function onToggleFavorite() {
+    const favorites = isFavorite
+      ? props.appState.favorites.filter(f => f.url !== props.item.url)
+      : [...props.appState.favorites, { id: genUniqId(), title: props.item.title, url: props.item.url, favIconUrl: props.item.favIconUrl }]
+    dispatch({ type: Action.UpdateAppState, newState: { favorites } })
+    showMessage(isFavorite ? "Removed from favorites" : "Added to favorites. They are shown in the side panel (Alt+T)", dispatch)
+    props.onClose()
+  }
+
   function onMoveTo(target: IFolder) {
     dispatch({ type: Action.DeleteFolderItem, itemId: props.item.id })
     dispatch({ type: Action.AddBookmarkToFolder, folderId: target.id, itemIdInsertAfter: undefined, item: props.item })
@@ -181,6 +192,7 @@ export function BookmarkMenu(props: {
     </div>
     <button className="dropdown-menu__button" onClick={onOpenNewTab}>Open in New Tab</button>
     <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
+    <button className="dropdown-menu__button" onClick={onToggleFavorite}>{isFavorite ? "Remove favorite" : "Save to favorite"}</button>
     {
       otherFolders.length > 0
         ? <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowFolders(!showFolders)}>

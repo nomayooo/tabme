@@ -4,7 +4,6 @@ const MAX_LAST_ACTIVE_TABS_COUNT = 3
 
 ////////////////////////////////////////////////////////
 // opening Tabme dashboard
-// (clicking on extension icon opens popup, see "action.default_popup" in manifest.json)
 const chromeAny: any = chrome
 
 function openTabmeDashboard() {
@@ -20,20 +19,20 @@ function openTabmeDashboard() {
 }
 
 ////////////////////////////////////////////////////////
+// the toolbar icon (and Alt+T) opens Tabme in the browser side panel
+function enableSidePanelOnActionClick() {
+  chromeAny.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((e: any) => console.error("Could not configure side panel", e))
+}
+
+chrome.runtime.onInstalled.addListener(enableSidePanelOnActionClick)
+chrome.runtime.onStartup.addListener(enableSidePanelOnActionClick)
+
+////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json
-chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Tab) => {
+chromeAny.commands?.onCommand.addListener((command: string) => {
   if (command === "open_tabme") {
     openTabmeDashboard()
-  } else if (command === "toggle_sidebar") {
-    if (!chromeAny.sidePanel) {
-      return
-    }
-    // sidePanel.open() must be called synchronously in the user gesture handler
-    if (tab?.windowId !== undefined) {
-      chromeAny.sidePanel.open({ windowId: tab.windowId })
-    } else {
-      chrome.windows.getCurrent((w) => w.id !== undefined && chromeAny.sidePanel.open({ windowId: w.id }))
-    }
   }
 })
 

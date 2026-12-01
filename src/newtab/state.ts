@@ -1,4 +1,4 @@
-import { ColorTheme, IFolder, IFolderItem, ISpace, IStickyNote } from "./helpers/types"
+import { ColorTheme, IFavorite, IFolder, IFolderItem, ISpace, IStickyNote } from "./helpers/types"
 import { applyTheme, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
 import Tab = chrome.tabs.Tab
@@ -50,6 +50,12 @@ export type IAppState = {
   showTagsManager: boolean;
   openBookmarksInNewTab: boolean; // stored
   hidePinnedTabs: boolean; // stored
+  useGridLayout: boolean; // stored, folders are arranged in columns
+  showUrlTooltips: boolean; // stored
+  favorites: IFavorite[]; // stored
+  tabSearch: string; // search of open tabs in the sidebar (search of bookmarks is "search")
+  showSettings: boolean;
+  saveFailed: boolean; // the last attempt to save data failed
   tabs: Tab[];
   historyItems: HistoryItem[];
   notification: {
@@ -85,6 +91,12 @@ let initState: IAppState = {
   showTagsManager: false,
   openBookmarksInNewTab: false,
   hidePinnedTabs: false,
+  useGridLayout: true,
+  showUrlTooltips: true,
+  favorites: [],
+  tabSearch: "",
+  showSettings: false,
+  saveFailed: false,
   historyItems: [],
   tabs: [],
   notification: { visible: false, message: "" },
@@ -185,6 +197,7 @@ export enum Action {
 
   // import
   ImportBackup = "import-backup",
+  DeleteAllData = "delete-all-data",
 }
 
 export type FoldersAction =
@@ -255,14 +268,18 @@ export type FoldersAction =
   | { type: Action.CreateNote; note: IStickyNote }
   | { type: Action.UpdateNote; noteId: number; props: Partial<IStickyNote> }
   | { type: Action.DeleteNote; noteId: number }
-  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] };
+  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] }
+  | { type: Action.DeleteAllData };
 
 export type ActionDispatcher = (action: FoldersAction) => void;
 
 let prevState: IAppState | undefined
 
+let latestAppState: IAppState | undefined
+
 export function stateReducer(state: IAppState, action: FoldersAction): IAppState {
   const newState = stateReducer0(state, action)
+  latestAppState = newState
   console.log("action and newState:", action, newState)
   if (state.folders !== newState.folders
     || state.spaces !== newState.spaces
@@ -270,6 +287,9 @@ export function stateReducer(state: IAppState, action: FoldersAction): IAppState
     || state.currentSpaceId !== newState.currentSpaceId
     || state.openBookmarksInNewTab !== newState.openBookmarksInNewTab
     || state.hidePinnedTabs !== newState.hidePinnedTabs
+    || state.useGridLayout !== newState.useGridLayout
+    || state.showUrlTooltips !== newState.showUrlTooltips
+    || state.favorites !== newState.favorites
     || state.sidebarCollapsed !== newState.sidebarCollapsed
     || state.colorTheme !== newState.colorTheme
     || state.stat != newState.stat) {
@@ -287,16 +307,58 @@ export function getBC() {
   return bc
 }
 
-function saveState(appState: IAppState): void {
+// Values of stored keys as they were last loaded from or saved to chrome.storage (as JSON).
+// Only keys changed in this tab are saved, so changes made in other Tabme tabs or
+// in the side panel are not overwritten by older data of this tab.
+const lastSyncedJson: { [key: string]: string | undefined } = {}
+
+function rememberSynced(values: { [key: string]: any }) {
+  Object.keys(values).forEach(key => {
+    lastSyncedJson[key] = JSON.stringify(values[key])
+  })
+}
+
+function saveState(stateToSave: IAppState): void {
+  // a delayed (throttled) save uses the latest state, not the one from the moment it was requested
+  const appState = latestAppState ?? stateToSave
   const savingState: any = {}
   savingStateKeys.forEach(key => {
-    savingState[key] = appState[key as SavingStateKeys]
+    const value = appState[key as SavingStateKeys]
+    if (JSON.stringify(value) !== lastSyncedJson[key]) {
+      savingState[key] = value
+    }
   })
+  if (Object.keys(savingState).length === 0) {
+    saveResultListener?.(true)
+    return
+  }
 
+  lastSavingState = appState
   chrome.storage.local.set(savingState, () => {
-    console.log("SAVED")
+    const error = chrome.runtime.lastError
+    if (error) {
+      console.error("Could not save Tabme data", error)
+      saveResultListener?.(false)
+      return
+    }
+    rememberSynced(savingState)
+    saveResultListener?.(true)
     bc.postMessage({ type: "folders-updated" })
   })
+}
+
+let lastSavingState: IAppState | undefined
+let saveResultListener: ((success: boolean) => void) | undefined
+
+// lets the app show a warning when data could not be saved (e.g. storage is full)
+export function onSaveResult(listener: (success: boolean) => void) {
+  saveResultListener = listener
+}
+
+export function retrySaving() {
+  if (lastSavingState) {
+    saveState(lastSavingState)
+  }
 }
 
 let notificationTimeout: number | undefined
@@ -309,6 +371,9 @@ const savingStateDefaultValues = {
   "notes": [],
   "openBookmarksInNewTab": false,
   "hidePinnedTabs": false,
+  "useGridLayout": true,
+  "showUrlTooltips": true,
+  "favorites": [] as IFavorite[],
   "sidebarCollapsed": false,
   "colorTheme": 'system',
   "stat": undefined
@@ -320,8 +385,41 @@ export type ISavingAppState = {
   [key in SavingStateKeys]: IAppState[key]
 }
 
+// Keys that are not taken from other Tabme tabs: each tab keeps its own current space
+const NOT_SYNCED_KEYS = ["currentSpaceId", "stat"]
+
+/**
+ * Reads data saved by other Tabme tabs (or the side panel) and returns the values that differ from this tab.
+ * Values changed in this tab and not saved yet are kept: they will be saved soon and win.
+ */
+export function loadExternalChanges(current: IAppState, callback: (changes: Partial<IAppState>) => void): void {
+  chrome.storage.local.get(savingStateKeys, (res) => {
+    const changes: any = {}
+    savingStateKeys.forEach(key => {
+      if (!(key in res) || NOT_SYNCED_KEYS.includes(key)) {
+        return
+      }
+      const storedJson = JSON.stringify(res[key])
+      const localJson = JSON.stringify(current[key as SavingStateKeys])
+      const changedLocally = localJson !== lastSyncedJson[key]
+      if (changedLocally) {
+        return
+      }
+      lastSyncedJson[key] = storedJson
+      if (storedJson !== localJson) {
+        changes[key] = res[key]
+      }
+    })
+    if (changes.folders && (changes.spaces || current.spaces).length > 0) {
+      changes.folders = assignFoldersToSpaces(changes.folders, changes.spaces || current.spaces)
+    }
+    callback(changes)
+  })
+}
+
 export function getStateFromLS(callback: (state: ISavingAppState) => void): void {
   chrome.storage.local.get(savingStateKeys, (res) => {
+    rememberSynced(res)
     for (const resKey in res) {
       if (typeof res[resKey] === "undefined" && savingStateKeys.includes(resKey)) {
         res[resKey] = savingStateDefaultValues[resKey as SavingStateKeys]
@@ -343,7 +441,18 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
 
     case Action.Undo: {
       if (prevState) {
-        return prevState
+        // undo restores data, but keeps the current state of windows, tabs and search
+        return {
+          ...prevState,
+          tabs: state.tabs,
+          historyItems: state.historyItems,
+          notification: state.notification,
+          showSettings: state.showSettings,
+          showTagsManager: state.showTagsManager,
+          saveFailed: state.saveFailed,
+          search: state.search,
+          tabSearch: state.tabSearch
+        }
       } else {
         alert("Undo not available yet")
         return state
@@ -778,6 +887,19 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         currentSpaceId: spaces.some(s => s.id === state.currentSpaceId) ? state.currentSpaceId : spaces[0].id,
         folders: assignFoldersToSpaces(action.folders, spaces),
         notes: action.notes ?? state.notes,
+        tagFilter: undefined
+      }
+    }
+
+    case Action.DeleteAllData: {
+      const space = { id: genUniqId(), title: "My space" }
+      return {
+        ...state,
+        spaces: [space],
+        currentSpaceId: space.id,
+        folders: [],
+        notes: [],
+        favorites: [],
         tagFilter: undefined
       }
     }

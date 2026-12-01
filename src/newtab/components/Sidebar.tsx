@@ -5,6 +5,7 @@ import { SidebarHistory } from "./SidebarHistory"
 import { SidebarOpenTabs } from "./SidebarOpenTabs"
 import Tab = chrome.tabs.Tab
 import { isTabmeTab } from "../helpers/isTabmeTab"
+import { getDuplicatedTabs } from "../helpers/tabs"
 import { convertTabToItem, createNewSection, getCurrentData } from "../helpers/utils"
 import { IFolderItem } from "../helpers/types"
 import { IconBroom, IconChevronLeft, IconChevronRight, IconSearch, IconShelve } from "./Icons"
@@ -33,7 +34,7 @@ export function Sidebar(props: {
 
   const { dispatch } = useContext(DispatchContext)
   // the sidebar also stays open while searching, because the search field is in it
-  const keepSidebarOpened = !props.appState.sidebarCollapsed || props.appState.sidebarHovered || props.appState.search !== ""
+  const keepSidebarOpened = !props.appState.sidebarCollapsed || props.appState.sidebarHovered || props.appState.tabSearch !== ""
   const sidebarClassName = keepSidebarOpened ? "" : "collapsed"
 
   const onSidebarMouseEnter = () => {
@@ -72,7 +73,7 @@ export function Sidebar(props: {
   return (
     <div className={"app-sidebar " + sidebarClassName} onMouseEnter={onSidebarMouseEnter} onMouseLeave={onSidebarMouseLeave}>
       <div className="sidebar-search">
-        <SearchBox search={props.appState.search}/>
+        <SearchBox search={props.appState.tabSearch}/>
         <button id="toggle-sidebar-btn"
                 className={"btn__icon btn__collapse-sidebar"}
                 onClick={onToggleSidebar}
@@ -87,7 +88,7 @@ export function Sidebar(props: {
       </h1>
       <SidebarOpenTabs
         appState={props.appState}
-        search={props.appState.search}
+        search={props.appState.tabSearch}
       />
       <SidebarHistory appState={props.appState}/>
     </div>
@@ -173,56 +174,22 @@ const CleanupButton = React.memo((props: { tabs: Tab[] }) => {
   </button>
 })
 
-function getDuplicatedTabs(cb: (value: Tab[]) => void): void {
-  const tabsByUrl = new Map<string, Tab[]>()
-  chrome.windows.getCurrent(chromeWindow => {
-    chrome.tabs.query({ windowId: chromeWindow.id }, (tabs) => {
-      tabs.reverse().forEach(t => {
-        if (!t.url) {
-          return
-        }
-        if (!tabsByUrl.has(t.url)) {
-          tabsByUrl.set(t.url, [])
-        }
-        const groupedTabsByUrl = tabsByUrl.get(t.url)!
-
-        //special condition to now close current tab with Tabme but close all others
-        if (isTabmeTab(t) && t.active) {
-          groupedTabsByUrl.unshift(t)
-        } else {
-          groupedTabsByUrl.push(t)
-        }
-      })
-      const duplicatedTabs: Tab[] = []
-      tabsByUrl.forEach(groupedTabs => {
-        for (let i = 1; i < groupedTabs.length; i++) {
-          const duplicatedTab = groupedTabs[i]
-          if (duplicatedTab.id) {
-            duplicatedTabs.push(duplicatedTab)
-          }
-        }
-      })
-      cb(duplicatedTabs)
-    })
-  })
-}
 function SearchBox(props: { search: string }) {
   const { dispatch } = useContext(DispatchContext)
 
   function onSearchChange(event: React.ChangeEvent<HTMLInputElement>) {
-    dispatch({ type: Action.UpdateSearch, value: event.target.value })
+    dispatch({ type: Action.UpdateAppState, newState: { tabSearch: event.target.value } })
   }
 
   function onClearSearch() {
-    dispatch({ type: Action.UpdateSearch, value: "" })
+    dispatch({ type: Action.UpdateAppState, newState: { tabSearch: "" } })
   }
 
   return <div className="search-box">
     <IconSearch size={16} className="search-box__icon"/>
-    <input className="search"
-           autoFocus={true}
+    <input className="tab-search"
            type="text"
-           placeholder="Search tabs and bookmarks"
+           placeholder="Search tabs"
            value={props.search}
            onChange={onSearchChange}/>
     {

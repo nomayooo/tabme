@@ -6,7 +6,7 @@ import { KeyboardSearch } from "./KeyboardSearch"
 import { filterIrrelevantHistory, tryToCreateWelcomeFolder } from "../helpers/utils"
 import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
-import { Action, DispatchContext, getBC, getInitAppState, getStateFromLS, IAppState, migrateSpaces, stateReducer } from "../state"
+import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer } from "../state"
 import Tab = chrome.tabs.Tab
 
 let globalAppState: IAppState
@@ -62,6 +62,9 @@ export function App() {
     chrome.tabs.onUpdated.addListener(onTabUpdated)
 
     chrome.runtime.sendMessage({ type: "get-last-active-tabs" }, function(response) {
+      if (chrome.runtime.lastError) {
+        return // the background worker is not ready yet, active tabs will come with the next update
+      }
       console.log('init', response)
       dispatch({ type: Action.UpdateAppState, newState: { lastActiveTabIds: response?.tabs ?? [] } })
     })
@@ -69,23 +72,14 @@ export function App() {
     getBC().onmessage = function(ev: MessageEvent) {
       console.log(ev)
       if (ev.data?.type === "folders-updated") {
-        getStateFromLS((res) => {
-          if (globalAppState.sidebarCollapsed !== res.sidebarCollapsed) {
-            dispatch({ type: Action.InitFolders, sidebarCollapsed: res.sidebarCollapsed, ignoreSaving: true })
-          }
-          migrateSpaces(res)
-          const changed: Partial<IAppState> = {}
-          if (JSON.stringify(globalAppState.spaces) !== JSON.stringify(res.spaces)) {
-            changed.spaces = res.spaces
-            if (!res.spaces.some(s => s.id === globalAppState.currentSpaceId)) {
-              changed.currentSpaceId = res.spaces[0].id
+        // take data saved by other Tabme tabs or the side panel, except data changed in this tab and not saved yet
+        loadExternalChanges(globalAppState, (changed) => {
+          if (changed.spaces) {
+            if (changed.spaces.length === 0) {
+              delete changed.spaces
+            } else if (!changed.spaces.some(s => s.id === globalAppState.currentSpaceId)) {
+              changed.currentSpaceId = changed.spaces[0].id
             }
-          }
-          if (JSON.stringify(globalAppState.notes) !== JSON.stringify(res.notes)) {
-            changed.notes = res.notes
-          }
-          if (JSON.stringify(globalAppState.folders) !== JSON.stringify(res.folders)) {
-            changed.folders = res.folders
           }
           if (Object.keys(changed).length > 0) {
             // other Tabme tab already saved this data, so we don't need to save it again
@@ -98,6 +92,13 @@ export function App() {
         dispatch({ type: Action.UpdateAppState, newState: { lastActiveTabIds: ev.data.tabs } })
       }
     }
+
+    // show a warning when data can't be saved (e.g. the browser storage is full)
+    onSaveResult((success) => {
+      if (globalAppState.saveFailed === success) {
+        dispatch({ type: Action.UpdateAppState, newState: { saveFailed: !success } })
+      }
+    })
 
     // Enable Dev mode via browser console
     window.devMode = () => {

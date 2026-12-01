@@ -160,3 +160,20 @@ export const IconMore = (p: IconProps) => <Svg {...p}>
   <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
   <circle cx="18" cy="12" r="1.2" fill="currentColor"/>
 </Svg>
+
+export const IconStar = (p: IconProps & { filled?: boolean }) => <Svg {...p}>
+  <path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z" fill={p.filled ? "currentColor" : "none"}/>
+</Svg>
+
+export const IconSpeaker = (p: IconProps) => <Svg {...p}>
+  <path d="M4.5 9.5h3l4-3.5v12l-4-3.5h-3z"/>
+  <path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11"/>
+</Svg>
+
+export const IconClose = (p: IconProps) => <Svg {...p}>
+  <path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>
+</Svg>
+
+export const IconCheck = (p: IconProps) => <Svg {...p}>
+  <path d="M5 12.5l4.5 4.5L19 7.5"/>
+</Svg>

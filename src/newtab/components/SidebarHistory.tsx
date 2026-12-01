@@ -62,12 +62,12 @@ function HistoryList(props: { items: HistoryItem[]; search: string }) {
 export function SidebarHistory(props: {
   appState: IAppState;
 }) {
-  if (props.appState.search.length >= 2) {
+  if (props.appState.tabSearch.length >= 2) {
     return <div>
       <h1>Recent</h1>
       <HistoryList
         items={props.appState.historyItems}
-        search={props.appState.search}
+        search={props.appState.tabSearch}
       ></HistoryList>
     </div>
   } else {

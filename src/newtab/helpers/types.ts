@@ -26,6 +26,14 @@ export interface IFolderItem {
   collapsed?: boolean // only for sections (groups)
 }
 
+// site saved to Favorites (shown in the side panel)
+export interface IFavorite {
+  id: number
+  title: string
+  url: string
+  favIconUrl: string
+}
+
 export interface IStickyNote {
   id: number
   spaceId: number

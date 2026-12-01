@@ -150,7 +150,7 @@ export function FolderItem(props: {
       </button>
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
-           title={props.item.url}
+           title={props.appState.showUrlTooltips && !props.item.isSection ? `${props.item.title}\n${props.item.url}` : undefined}
            onContextMenu={onContextMenu}>
         {props.item.isSection ? null : <Favicon src={props.item.favIconUrl}/>}
         {

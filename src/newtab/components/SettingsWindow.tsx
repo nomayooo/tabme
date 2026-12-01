@@ -1,0 +1,211 @@
+import React, { useContext, useEffect, useState } from "react"
+import { Action, DispatchContext, IAppState } from "../state"
+import { ColorTheme } from "../helpers/types"
+import { applyTheme } from "../helpers/utils"
+import { showMessageWithUndo } from "../helpers/actions"
+import { TagsList } from "./TagsManager"
+import { ShortcutsList } from "./ShortcutsModal"
+
+type Section = "general" | "tags" | "shortcuts" | "import" | "export"
+
+const SECTIONS: [Section, string][] = [
+  ["general", "General"],
+  ["tags", "Tags management"],
+  ["shortcuts", "Keyboard shortcuts"],
+  ["import", "Import"],
+  ["export", "Export"]
+]
+
+/**
+ * Window with all Tabme settings, opened from the settings menu.
+ */
+export function SettingsWindow(props: {
+  appState: IAppState
+  onImportBrowserBookmarks: () => void
+  onImportFile: () => void
+  onExport: (format: "json" | "html" | "csv" | "txt") => void
+}) {
+  const { dispatch } = useContext(DispatchContext)
+  const [section, setSection] = useState<Section>("general")
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  function onClose() {
+    dispatch({ type: Action.UpdateAppState, newState: { showSettings: false } })
+  }
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose()
+      }
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [])
+
+  function set(newState: Partial<IAppState>) {
+    dispatch({ type: Action.UpdateAppState, newState })
+  }
+
+  function onTheme(theme: ColorTheme) {
+    applyTheme(theme)
+    set({ colorTheme: theme })
+  }
+
+  function onDeleteAll() {
+    if (!confirmDelete) {
+      setConfirmDelete(true)
+      return
+    }
+    dispatch({ type: Action.DeleteAllData })
+    showMessageWithUndo("All spaces, folders, bookmarks and notes were deleted", dispatch)
+    onClose()
+  }
+
+  const theme = props.appState.colorTheme ?? "system"
+
+  return <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="settings-window" role="dialog" aria-label="Tabme settings">
+      <nav className="settings-window__nav" aria-label="Settings sections">
+        <h2>Tabme settings</h2>
+        {SECTIONS.map(([id, title]) => (
+          <button key={id}
+                  className={"settings-window__nav-item" + (section === id ? " settings-window__nav-item--active" : "")}
+                  onClick={() => setSection(id)}>{title}</button>
+        ))}
+      </nav>
+      <div className="settings-window__content">
+        <button className="settings-window__close btn__icon" title="Close (Esc)" onClick={onClose}>⨉</button>
+
+        {section === "general" ? <>
+          <h1>General</h1>
+          <p className="settings-window__lead">Choose how Tabme looks and how bookmarks and browser tabs behave.</p>
+
+          <h3>Appearance</h3>
+          <div className="settings-card">
+            <SettingRow title="Color theme" description="Follow your system colors or always use a light or dark interface.">
+              <div className="segmented">
+                {([["system", "Auto"], ["light", "Light"], ["dark", "Dark"]] as [ColorTheme, string][]).map(([value, label]) => (
+                  <button key={label}
+                          className={"segmented__item" + (theme === value ? " segmented__item--active" : "")}
+                          onClick={() => onTheme(value)}>{label}</button>
+                ))}
+              </div>
+            </SettingRow>
+            <SettingRow title="Grid layout"
+                        description="Arrange folders in columns to see more bookmarks without scrolling."
+                        switchOn={props.appState.useGridLayout}
+                        onToggle={() => set({ useGridLayout: !props.appState.useGridLayout })}/>
+          </div>
+
+          <h3>Tabs and bookmarks</h3>
+          <div className="settings-card">
+            <SettingRow title="Show URL tooltips"
+                        description="Display the full title and URL when you hover saved or open tabs."
+                        switchOn={props.appState.showUrlTooltips}
+                        onToggle={() => set({ showUrlTooltips: !props.appState.showUrlTooltips })}/>
+            <SettingRow title="Open bookmarks in the same tab"
+                        description="Reuse the active browser tab by default. Ctrl/Cmd-click still opens a new tab."
+                        switchOn={!props.appState.openBookmarksInNewTab}
+                        onToggle={() => set({ openBookmarksInNewTab: !props.appState.openBookmarksInNewTab })}/>
+            <SettingRow title="Hide pinned tabs"
+                        description="Don't list pinned browser tabs in the Open tabs sidebar."
+                        switchOn={props.appState.hidePinnedTabs}
+                        onToggle={() => set({ hidePinnedTabs: !props.appState.hidePinnedTabs })}/>
+            <SettingRow title="Show archived bookmarks"
+                        description="Show archived folders and bookmarks, faded."
+                        switchOn={props.appState.showArchived}
+                        onToggle={() => dispatch({ type: Action.UpdateShowArchivedItems, value: !props.appState.showArchived })}/>
+            <SettingRow title="Advanced mode"
+                        description="Show quick Export and Import buttons in the top bar."
+                        switchOn={props.appState.devMode}
+                        onToggle={() => set({ devMode: !props.appState.devMode })}/>
+          </div>
+
+          <div className="settings-card settings-card--danger">
+            <div className="settings-row">
+              <div className="settings-row__text">
+                <div className="settings-row__title">Delete all bookmarks</div>
+                <div className="settings-row__description">
+                  Delete every Tabme space, folder, bookmark and sticky note. You can undo it right after deleting,
+                  but consider downloading a backup first (Export section).
+                </div>
+              </div>
+              <button className="btn__setting btn__danger" onClick={onDeleteAll}>
+                {confirmDelete ? "Click again to delete" : "Delete all data"}
+              </button>
+            </div>
+          </div>
+        </> : null}
+
+        {section === "tags" ? <>
+          <h1>Tags management</h1>
+          <TagsList appState={props.appState}/>
+        </> : null}
+
+        {section === "shortcuts" ? <>
+          <h1>Keyboard shortcuts</h1>
+          <p className="settings-window__lead">Learn the shortcuts that make organizing and opening tabs faster.</p>
+          <ShortcutsList/>
+        </> : null}
+
+        {section === "import" ? <>
+          <h1>Import</h1>
+          <p className="settings-window__lead">Bring bookmarks into Tabme from a browser, another bookmark manager, or a Tabme backup.</p>
+          <div className="settings-card">
+            <SettingRow title="Browser bookmarks" description="Choose folders and links from the bookmarks of this browser.">
+              <button className="btn__setting" onClick={() => {
+                onClose()
+                props.onImportBrowserBookmarks()
+              }}>Import</button>
+            </SettingRow>
+            <SettingRow title="File" description="HTML bookmarks file from any browser, CSV, TXT list of links, or a Tabme JSON backup.">
+              <button className="btn__setting" onClick={props.onImportFile}>Choose file</button>
+            </SettingRow>
+          </div>
+        </> : null}
+
+        {section === "export" ? <>
+          <h1>Export</h1>
+          <p className="settings-window__lead">Create a portable browser-bookmark file or a complete Tabme backup.</p>
+          <div className="settings-card">
+            <SettingRow title="Full backup (JSON)" description="All spaces, folders, bookmarks, tags and notes. Can be imported back into Tabme.">
+              <button className="btn__setting primary" onClick={() => props.onExport("json")}>Download backup</button>
+            </SettingRow>
+            <SettingRow title="Bookmarks file (HTML)" description="Can be imported into Chrome, Firefox, Safari and other browsers.">
+              <button className="btn__setting" onClick={() => props.onExport("html")}>Download</button>
+            </SettingRow>
+            <SettingRow title="Spreadsheet (CSV)" description="Space, folder, group, title, URL and tags of every bookmark.">
+              <button className="btn__setting" onClick={() => props.onExport("csv")}>Download</button>
+            </SettingRow>
+            <SettingRow title="List of URLs (TXT)" description="Folder names followed by their links.">
+              <button className="btn__setting" onClick={() => props.onExport("txt")}>Download</button>
+            </SettingRow>
+          </div>
+        </> : null}
+      </div>
+    </div>
+  </div>
+}
+
+function SettingRow(props: {
+  title: string
+  description: string
+  switchOn?: boolean
+  onToggle?: () => void
+  children?: React.ReactNode
+}) {
+  return <div className="settings-row">
+    <div className="settings-row__text">
+      <div className="settings-row__title">{props.title}</div>
+      <div className="settings-row__description">{props.description}</div>
+    </div>
+    {props.onToggle
+      ? <button className={"switch switch--large" + (props.switchOn ? " switch--on" : "")}
+                role="switch"
+                aria-checked={!!props.switchOn}
+                aria-label={props.title}
+                onClick={props.onToggle}><span className="switch__knob"/></button>
+      : props.children}
+  </div>
+}
