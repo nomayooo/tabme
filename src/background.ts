@@ -30,9 +30,20 @@ chrome.runtime.onStartup.addListener(enableSidePanelOnActionClick)
 
 ////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json
-chromeAny.commands?.onCommand.addListener((command: string) => {
+chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Tab) => {
   if (command === "open_tabme") {
     openTabmeDashboard()
+  } else if (command === "toggle_panel") {
+    if (tab && tab.id !== undefined && isTabmeTab(tab)) {
+      // the Tabme dashboard has its own Open tabs panel
+      chrome.runtime.sendMessage({ type: "toggle-tabs-panel", tabId: tab.id }, () => void chrome.runtime.lastError)
+    } else if (chromeAny.sidePanel) {
+      // must be called right away, while the keyboard shortcut counts as a user action
+      const windowId = tab?.windowId
+      if (windowId !== undefined) {
+        chromeAny.sidePanel.open({ windowId }).catch((e: any) => console.error("Could not open Tabme side panel", e))
+      }
+    }
   }
 })
 

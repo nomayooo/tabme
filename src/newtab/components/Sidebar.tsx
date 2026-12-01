@@ -1,184 +1,79 @@
-import React, { useContext, useEffect, useState } from "react"
-import { Action, DispatchContext, IAppState } from "../state"
+import React, { useContext } from "react"
+import { Action, DispatchContext, getSpaceFolders, IAppState } from "../state"
 import { createFolder, showMessage } from "../helpers/actions"
-import { SidebarHistory } from "./SidebarHistory"
-import { SidebarOpenTabs } from "./SidebarOpenTabs"
-import Tab = chrome.tabs.Tab
-import { isTabmeTab } from "../helpers/isTabmeTab"
-import { getDuplicatedTabs } from "../helpers/tabs"
-import { convertTabToItem, createNewSection, getCurrentData } from "../helpers/utils"
-import { IFolderItem } from "../helpers/types"
-import { IconBroom, IconChevronLeft, IconChevronRight, IconSearch, IconShelve } from "./Icons"
+import { normalizeUrlForComparison } from "../helpers/utils"
+import { NEW_FOLDER_ID, OpenTabsPanel, SaveTabsRequest } from "./OpenTabsPanel"
+import { IconClose } from "./Icons"
 
-function getGroupId(tab: Tab): number {
-  const groupId = (tab as any).groupId
-  return typeof groupId === "number" ? groupId : -1
-}
-
-function getTabGroupTitles(callback: (titles: { [groupId: number]: string }) => void) {
-  const chromeAny: any = chrome
-  if (!chromeAny.tabGroups) {
-    callback({})
-    return
-  }
-  chromeAny.tabGroups.query({}, (groups: { id: number, title?: string }[]) => {
-    const res: { [groupId: number]: string } = {}
-    ;(groups || []).forEach(g => res[g.id] = g.title || "")
-    callback(res)
-  })
-}
-
+/**
+ * Open tabs panel at the edge of the board. When it's closed, a handle at the edge opens it again (Alt+T).
+ */
 export function Sidebar(props: {
   appState: IAppState;
 }) {
-
   const { dispatch } = useContext(DispatchContext)
+  const { appState } = props
 
-  function onToggleSidebar() {
-    dispatch({
-      type: Action.UpdateAppState, newState: {
-        sidebarCollapsed: !props.appState.sidebarCollapsed,
-        sidebarHovered: false
-      }
+  function onTogglePanel() {
+    dispatch({ type: Action.UpdateAppState, newState: { sidebarCollapsed: !appState.sidebarCollapsed } })
+  }
+
+  if (appState.sidebarCollapsed) {
+    return <div className={"panel-handle panel-handle--" + appState.panelPosition}>
+      <button className="panel-handle__btn" title="Open Tabme side panel (Alt+T)" onClick={onTogglePanel}>
+        <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
+          <path d={appState.panelPosition === "left" ? "M9.5 4.5v15" : "M14.5 4.5v15"}/>
+        </svg>
+      </button>
+    </div>
+  }
+
+  function onSaveTabs(request: SaveTabsRequest) {
+    let folderId = request.folderId
+    if (folderId === NEW_FOLDER_ID) {
+      folderId = createFolder(dispatch, request.newFolderTitle || "New folder")
+    }
+    request.items.forEach(item => {
+      dispatch({
+        type: Action.AddBookmarkToFolder,
+        folderId,
+        itemIdInsertAfter: request.insertBeforeItemId,
+        item
+      })
     })
+    if (request.scrollIntoView) {
+      setTimeout(() => document.querySelector(`.folder[data-folder-id="${folderId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50)
+    }
   }
 
-  // a collapsed sidebar is hidden completely, only a small button at the edge of the window opens it again
-  if (props.appState.sidebarCollapsed) {
-    return <button className="sidebar-reopen"
-                   title="Show open tabs"
-                   onClick={onToggleSidebar}>
-      <IconChevronRight size={22}/>
-      <span className="sidebar-reopen__label">Open tabs</span>
-    </button>
-  }
+  const savedUrls = new Set<string>()
+  appState.folders.forEach(f => f.items.forEach(i => i.url && !i.isSection && savedUrls.add(normalizeUrlForComparison(i.url))))
 
   return (
-    <div className="app-sidebar">
-      <div className="sidebar-search">
-        <SearchBox search={props.appState.tabSearch}/>
-        <button id="toggle-sidebar-btn"
-                className={"btn__icon btn__collapse-sidebar"}
-                onClick={onToggleSidebar}
-                title="Hide open tabs">
-          <IconChevronLeft size={22}/>
-        </button>
-      </div>
-      <h1>
-        <span className="sidebar-title">Open tabs</span>
-        <CleanupButton tabs={props.appState.tabs}/>
-        <ShelveButton tabs={props.appState.tabs}/>
-      </h1>
-      <SidebarOpenTabs
-        appState={props.appState}
-        search={props.appState.tabSearch}
+    <div className={"app-sidebar app-sidebar--" + appState.panelPosition}>
+      <OpenTabsPanel
+        tabs={appState.tabs}
+        tabGroups={appState.tabGroups}
+        currentWindowId={appState.currentWindowId}
+        folders={getSpaceFolders(appState).filter(f => !f.archived)}
+        savedUrls={savedUrls}
+        favorites={appState.favorites}
+        hideFavoritesHint={appState.hideFavoritesHint}
+        hidePinnedTabs={appState.hidePinnedTabs}
+        showUrlTooltips={appState.showUrlTooltips}
+        search={appState.tabSearch}
+        onSearchChange={(value) => dispatch({ type: Action.UpdateAppState, newState: { tabSearch: value } })}
+        headerButtons={
+          <button id="toggle-sidebar-btn" className="btn__icon btn__collapse-sidebar" title="Close Tabme side panel (Alt+T)" onClick={onTogglePanel}>
+            <IconClose size={22}/>
+          </button>
+        }
+        onSaveTabs={onSaveTabs}
+        onFavoritesChange={(favorites) => dispatch({ type: Action.UpdateAppState, newState: { favorites } })}
+        onHideFavoritesHint={() => dispatch({ type: Action.UpdateAppState, newState: { hideFavoritesHint: true } })}
+        onMessage={(text) => showMessage(text, dispatch)}
       />
-      <SidebarHistory appState={props.appState}/>
     </div>
   )
-}
-
-const ShelveButton = (props: { tabs: Tab[] }) => {
-  const { dispatch } = useContext(DispatchContext)
-
-  const onClick = () => {
-    chrome.tabs.query({ currentWindow: true }, (tabs) => {
-      const tabsToShelve: Tab[] = []
-      tabs.forEach(t => {
-        if (t.id) {
-          if (!isTabmeTab(t)) {
-            tabsToShelve.push(t)
-          }
-          if (!t.active) {
-            chrome.tabs.remove(t.id)
-          }
-        }
-      })
-
-      const folderTitle = `Shelved on ${getCurrentData()}`
-      getTabGroupTitles((groupTitles) => {
-        const folderId = createFolder(dispatch, folderTitle, "All Tabs has been shelved")
-        // tabs from Chrome tab groups are saved as groups (sections) of the folder
-        const ungrouped = tabsToShelve.filter(t => getGroupId(t) === -1)
-        const groupIds = Array.from(new Set(tabsToShelve.map(getGroupId).filter(id => id !== -1)))
-        const items: IFolderItem[] = ungrouped.map(convertTabToItem)
-        groupIds.forEach(groupId => {
-          items.push(createNewSection(groupTitles[groupId] || "Tab group"))
-          items.push(...tabsToShelve.filter(t => getGroupId(t) === groupId).map(convertTabToItem))
-        })
-        items.forEach(item => {
-          dispatch({
-            type: Action.AddBookmarkToFolder,
-            folderId,
-            itemIdInsertAfter: undefined,
-            item
-          })
-        })
-      })
-    })
-  }
-
-  return <button className="btn__icon btn__shelve-tabs"
-                 disabled={props.tabs.length === 1}
-                 title="Shelve all tabs: save them into a new folder and close them"
-                 onClick={onClick}>
-    <IconShelve/>
-  </button>
-}
-
-const CleanupButton = React.memo((props: { tabs: Tab[] }) => {
-  const [duplicateTabsCount, setDuplicateTabsCount] = useState(0)
-  const { dispatch } = useContext(DispatchContext)
-
-  function onCleanupTabs() {
-    getDuplicatedTabs((duplicatedTabs) => {
-      duplicatedTabs.forEach((t => {
-        if (t.id) {
-          chrome.tabs.remove(t.id)
-        }
-      }))
-      const message = duplicatedTabs.length > 0 ? `${duplicatedTabs.length} duplicate tabs was closed` : "There are no duplicate tabs"
-      showMessage(message, dispatch)
-    })
-  }
-
-  useEffect(() => {
-    getDuplicatedTabs((dt => {
-      setDuplicateTabsCount(dt.length)
-    }))
-  }, [props.tabs])
-
-  return <button className="btn__icon btn__cleanup"
-                 title={duplicateTabsCount > 0 ? `Close ${duplicateTabsCount} duplicate tab(s)` : "No duplicate tabs"}
-                 disabled={duplicateTabsCount === 0}
-                 onClick={onCleanupTabs}>
-    <IconBroom/>
-    {duplicateTabsCount > 0 ? <span className="btn__badge">{duplicateTabsCount}</span> : null}
-  </button>
-})
-
-function SearchBox(props: { search: string }) {
-  const { dispatch } = useContext(DispatchContext)
-
-  function onSearchChange(event: React.ChangeEvent<HTMLInputElement>) {
-    dispatch({ type: Action.UpdateAppState, newState: { tabSearch: event.target.value } })
-  }
-
-  function onClearSearch() {
-    dispatch({ type: Action.UpdateAppState, newState: { tabSearch: "" } })
-  }
-
-  return <div className="search-box">
-    <IconSearch size={16} className="search-box__icon"/>
-    <input className="tab-search"
-           type="text"
-           placeholder="Search tabs"
-           value={props.search}
-           onChange={onSearchChange}/>
-    {
-      props.search !== ""
-        ? <button className="btn__clear-search" title="Clear search (Esc)" onClick={onClearSearch}>✕</button>
-        : null
-    }
-  </div>
 }

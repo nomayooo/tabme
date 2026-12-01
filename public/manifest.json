@@ -23,7 +23,10 @@
   },
   "commands": {
     "_execute_action": {
-      "description": "Open Tabme side panel",
+      "description": "Open Tabme side panel (toolbar icon)"
+    },
+    "toggle_panel": {
+      "description": "Open or close the Tabme side panel",
       "suggested_key": {
         "default": "Alt+T"
       }

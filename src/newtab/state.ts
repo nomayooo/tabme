@@ -1,4 +1,5 @@
 import { ColorTheme, IFavorite, IFolder, IFolderItem, ISpace, IStickyNote } from "./helpers/types"
+import { TabGroupInfo } from "./helpers/tabs"
 import { applyTheme, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
 import Tab = chrome.tabs.Tab
@@ -54,6 +55,10 @@ export type IAppState = {
   showUrlTooltips: boolean; // stored
   favorites: IFavorite[]; // stored
   tabSearch: string; // search of open tabs in the sidebar (search of bookmarks is "search")
+  tabGroups: TabGroupInfo[]; // Chrome tab groups
+  currentWindowId: number | undefined; // window of this Tabme tab
+  hideFavoritesHint: boolean; // stored
+  panelPosition: "left" | "right"; // stored, side of the Open tabs panel
   showSettings: boolean;
   saveFailed: boolean; // the last attempt to save data failed
   tabs: Tab[];
@@ -95,6 +100,10 @@ let initState: IAppState = {
   showUrlTooltips: true,
   favorites: [],
   tabSearch: "",
+  tabGroups: [],
+  currentWindowId: undefined,
+  hideFavoritesHint: false,
+  panelPosition: "right",
   showSettings: false,
   saveFailed: false,
   historyItems: [],
@@ -290,6 +299,8 @@ export function stateReducer(state: IAppState, action: FoldersAction): IAppState
     || state.useGridLayout !== newState.useGridLayout
     || state.showUrlTooltips !== newState.showUrlTooltips
     || state.favorites !== newState.favorites
+    || state.hideFavoritesHint !== newState.hideFavoritesHint
+    || state.panelPosition !== newState.panelPosition
     || state.sidebarCollapsed !== newState.sidebarCollapsed
     || state.colorTheme !== newState.colorTheme
     || state.stat != newState.stat) {
@@ -374,6 +385,8 @@ const savingStateDefaultValues = {
   "useGridLayout": true,
   "showUrlTooltips": true,
   "favorites": [] as IFavorite[],
+  "hideFavoritesHint": false,
+  "panelPosition": "right" as "left" | "right",
   "sidebarCollapsed": false,
   "colorTheme": 'system',
   "stat": undefined

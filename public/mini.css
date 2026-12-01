@@ -1,76 +1,38 @@
-/* Tabme side panel. Uses the variables and shared styles of style.css */
+/* Tabme in the browser side panel. The Open tabs panel itself is styled in style.css (shared with the dashboard) */
 .mini-body {
     font-family: var(--font-family);
     font-size: 14px;
 }
 
-.mini-body--sidepanel {
+.mini-body--sidepanel,
+.mini-body--sidepanel #root {
     background-color: var(--sidebar-background-color);
 }
 
-/* folder buttons for choosing where to save the current tab */
-
-.mini__folder-button {
-    flex-shrink: 0;
-    height: 34px;
-    padding: 0 12px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    color: rgb(5, 0, 56);
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 500;
-    text-align: left;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    outline: none;
-}
-
-.mini__folder-button:hover {
-    filter: brightness(0.97);
-}
-
-.mini__folder-button--selected {
-    border-color: var(--accent-color);
-    font-weight: 700;
-}
-
-.mini__folder-button--new {
-    border: 1px dashed var(--input-border-color);
-    background: transparent;
-    color: var(--muted-text-color);
-}
-
-.mini__folder-button--new.mini__folder-button--selected {
-    border: 2px solid var(--accent-color);
-    color: var(--main-text-color);
-}
-
 .sp {
-    display: flex;
-    flex-direction: column;
     min-height: 100%;
     box-sizing: border-box;
-    padding: 12px 12px 24px;
-    font-family: var(--font-family);
+    padding: 0 14px 14px;
 }
 
-.sp-top {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+.sp-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    z-index: 30;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background-color: var(--notification-background-color);
+    color: var(--notification-text-color);
+    font-size: 13px;
+    white-space: nowrap;
+    transform: translateX(-50%);
 }
 
-.sp-top .search-box {
-    flex: 1;
-}
-
+/* saved tabs (bookmarks) view */
 .btn__setting.sp-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
     height: 36px;
     margin-left: 0;
     padding: 0 12px;
@@ -78,271 +40,6 @@
     box-shadow: none;
 }
 
-.sp-btn--saved .icon {
-    width: 16px;
-    height: 16px;
-}
-
-/* favorites */
-.sp-favorites {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-    gap: 6px;
-    margin-top: 12px;
-}
-
-.sp-favorite {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 4px 6px;
-    border-radius: 10px;
-    cursor: pointer;
-}
-
-.sp-favorite:hover {
-    background-color: var(--item-hover-background-color);
-}
-
-.sp-favorite .favicon {
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    border-radius: 6px;
-}
-
-.sp-favorite__title {
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 12px;
-}
-
-.sp-favorite__remove {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    display: none;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    align-items: center;
-    justify-content: center;
-    border: none;
-    border-radius: 50%;
-    background-color: var(--colors-gray-300);
-    color: var(--main-text-color);
-    cursor: pointer;
-}
-
-.sp-favorite:hover .sp-favorite__remove {
-    display: inline-flex;
-}
-
-.sp-favorites-tip {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 12px;
-    padding: 10px 12px;
-    border: 1px dashed var(--input-border-color);
-    border-radius: 10px;
-    color: var(--muted-text-color);
-    font-size: 13px;
-}
-
-/* save the current tab */
-.sp-save {
-    margin-top: 12px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background-color: var(--background-color);
-}
-
-.sp-save__tab {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.sp-save__title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-weight: 600;
-    font-size: 14px;
-}
-
-.sp-save .btn__setting.sp-btn {
-    height: 30px;
-}
-
-.sp-save__folders {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 10px;
-}
-
-.sp-message {
-    margin-top: 8px;
-    font-size: 13px;
-    color: var(--colors-green-700);
-}
-
-/* open tabs */
-.sp-content {
-    flex: 1;
-}
-
-.sp-section-header {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    margin: 16px 0 6px;
-}
-
-.sp-section-header h2 {
-    flex: 1;
-    margin: 0 0 0 4px;
-    font-size: 18px;
-    font-weight: 600;
-}
-
-.sp-count {
-    margin-left: 6px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted-text-color);
-}
-
-.sp-window__title {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 10px 0 4px 8px;
-    font-size: 12px;
-    color: var(--muted-text-color);
-}
-
-.sp-badge {
-    padding: 0 6px;
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    font-size: 11px;
-    line-height: 16px;
-}
-
-.sp-tab {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 34px;
-    padding: 0 8px;
-    border-radius: 8px;
-    font-size: 14px;
-    cursor: pointer;
-}
-
-.sp-tab:hover {
-    background-color: var(--item-hover-background-color);
-}
-
-.sp-tab--active,
-.sp-tab--active:hover {
-    background-color: var(--accent-soft-color);
-    box-shadow: inset 3px 0 0 var(--accent-color);
-    color: var(--accent-text-color);
-}
-
-.sp-tab--pinned .favicon {
-    outline: 1px solid var(--colors-gray-600);
-    outline-offset: 1px;
-}
-
-.sp-tab__title {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.sp-tab__status {
-    display: inline-flex;
-    color: var(--muted-text-color);
-}
-
-.sp-tab__status--saved {
-    color: var(--colors-green-600);
-}
-
-.sp-tab__actions {
-    display: none;
-    gap: 2px;
-}
-
-.sp-tab:hover .sp-tab__actions {
-    display: inline-flex;
-}
-
-.sp-tab:hover .sp-tab__status {
-    display: none;
-}
-
-.sp-tab__action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 24px;
-    height: 24px;
-    padding: 0;
-    border: none;
-    border-radius: 6px;
-    background: transparent;
-    color: var(--muted-text-color);
-    cursor: pointer;
-}
-
-.sp-tab__action:hover {
-    background-color: var(--button-hover-background-color);
-    color: var(--main-text-color);
-}
-
-.sp-tab__action--on {
-    color: var(--accent-color);
-}
-
-.sp-new-tab {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 2px;
-    padding: 8px;
-    border-radius: 8px;
-    color: var(--muted-text-color);
-    font-size: 14px;
-    cursor: pointer;
-}
-
-.sp-new-tab:hover {
-    background-color: var(--item-hover-background-color);
-    color: var(--main-text-color);
-}
-
-.sp-tip {
-    padding: 0 8px;
-    color: var(--muted-text-color);
-    font-size: 13px;
-}
-
-/* saved tabs */
 .sp-select {
     flex: 1;
     min-width: 0;
@@ -356,6 +53,10 @@
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
+}
+
+.sp-saved input.tab-search {
+    padding-left: 12px;
 }
 
 .sp-folder {
@@ -378,8 +79,10 @@
     font-size: 12px;
 }
 
-.sp-folder__title .sp-count {
+.sp-count {
     margin-left: auto;
+    font-size: 13px;
+    font-weight: 500;
     color: rgba(5, 0, 56, 0.6);
 }
 
@@ -390,82 +93,4 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--muted-text-color);
-}
-
-.sp-tags {
-    font-size: 11px;
-    color: var(--muted-text-color);
-}
-
-/* Side panel matched to Tabme 1.61 */
-.mini-body--sidepanel {
-    background-color: #ffffff;
-}
-
-body.dark-theme.mini-body--sidepanel {
-    background-color: var(--sidebar-background-color);
-}
-
-.sp {
-    padding: 0 14px 14px;
-    font-size: 14px;
-}
-
-.sp-top {
-    gap: 10px;
-    padding: 14px 0 10px;
-}
-
-.sp-section-header {
-    height: 52px;
-    margin: 0;
-    padding: 8px 0 8px 6px;
-    box-sizing: border-box;
-}
-
-.sp-section-header h2 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-}
-
-.sp-section-header .btn__icon .icon {
-    width: 24px;
-    height: 24px;
-}
-
-.sp-window__title {
-    margin: 4px 0 4px 8px;
-}
-
-.sp-tab__title {
-    font-size: 13px;
-}
-
-.sp-tab__actions {
-    margin-right: 4px;
-}
-
-.mini-body--sidepanel,
-.mini-body--sidepanel #root {
-    background-color: var(--sidebar-background-color);
-}
-
-.sp-tab:hover {
-    background-color: transparent;
-}
-
-.sp-tab:hover .sp-tab__title {
-    text-decoration: underline;
-}
-
-.sp-tab--active,
-.sp-tab--active:hover {
-    background-color: var(--tab-row-active-color);
-    color: var(--main-text-color);
-}
-
-.sp-btn--saved {
-    width: 36px;
-    height: 36px;
 }

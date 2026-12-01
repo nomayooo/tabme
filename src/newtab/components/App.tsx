@@ -7,7 +7,7 @@ import { filterIrrelevantHistory, tryToCreateWelcomeFolder } from "../helpers/ut
 import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
 import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer } from "../state"
-import Tab = chrome.tabs.Tab
+import { onTabsChanged, queryTabGroups } from "../helpers/tabs"
 
 let globalAppState: IAppState
 
@@ -43,12 +43,6 @@ export function App() {
     })
   }
 
-  function onTabUpdated(tabId: number, info: Partial<Tab>) {
-    if (info.url || info.title || info.favIconUrl) {
-      dispatch({ type: Action.UpdateTab, tabId, opt: info })
-    }
-  }
-
   useEffect(() => {
     // hack for getting last instance of appState in "getBC().onmessage" callback
     globalAppState = appState
@@ -57,9 +51,25 @@ export function App() {
   useEffect(() => {
     updateTabsAndHistory(true)
 
-    chrome.tabs.onCreated.addListener(() => updateTabsAndHistory())
-    chrome.tabs.onRemoved.addListener(() => updateTabsAndHistory()) // can do it more efficiently (don't update history)
-    chrome.tabs.onUpdated.addListener(onTabUpdated)
+    // tabs, windows and Chrome tab groups shown in the Open tabs panel
+    const refreshTabs = () => {
+      chrome.tabs.query({}, (tabs) => dispatch({ type: Action.UpdateAppState, newState: { tabs } }))
+      queryTabGroups(tabGroups => dispatch({ type: Action.UpdateAppState, newState: { tabGroups } }))
+    }
+    chrome.windows.getCurrent(w => dispatch({ type: Action.UpdateAppState, newState: { currentWindowId: w.id } }))
+    queryTabGroups(tabGroups => dispatch({ type: Action.UpdateAppState, newState: { tabGroups } }))
+    onTabsChanged(refreshTabs)
+
+    // Alt+T (handled by the background worker) opens and closes the panel of this Tabme tab
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === "toggle-tabs-panel") {
+        chrome.tabs.getCurrent(tab => {
+          if (tab?.id === message.tabId) {
+            dispatch({ type: Action.UpdateAppState, newState: { sidebarCollapsed: !globalAppState.sidebarCollapsed } })
+          }
+        })
+      }
+    })
 
     chrome.runtime.sendMessage({ type: "get-last-active-tabs" }, function(response) {
       if (chrome.runtime.lastError) {
@@ -109,7 +119,7 @@ export function App() {
 
   return (
     <DispatchContext.Provider value={{ dispatch }}>
-      <div className={"app " + (appState.sidebarCollapsed ? "collapsible-sidebar" : "")}>
+      <div className={"app app--panel-" + appState.panelPosition + (appState.sidebarCollapsed ? " collapsible-sidebar" : "")}>
         <Notification appState={appState}/>
         {
           appState.page === "import"

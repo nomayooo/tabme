@@ -108,8 +108,22 @@ export function SettingsWindow(props: {
                         description="Reuse the active browser tab by default. Ctrl/Cmd-click still opens a new tab."
                         switchOn={!props.appState.openBookmarksInNewTab}
                         onToggle={() => set({ openBookmarksInNewTab: !props.appState.openBookmarksInNewTab })}/>
+            <SettingRow title="Open tabs panel position" description="Show the Open tabs panel on the left or on the right of the board.">
+              <div className="segmented">
+                {([["left", "Left"], ["right", "Right"]] as ["left" | "right", string][]).map(([value, label]) => (
+                  <button key={value}
+                          className={"segmented__item" + (props.appState.panelPosition === value ? " segmented__item--active" : "")}
+                          onClick={() => set({ panelPosition: value })}>{label}</button>
+                ))}
+              </div>
+            </SettingRow>
+            <SettingRow title="Restore Side Panel favorites" description="Show the empty Favorites drop zone in the Side Panel again.">
+              <button className="btn__setting"
+                      disabled={!props.appState.hideFavoritesHint}
+                      onClick={() => set({ hideFavoritesHint: false })}>Restore</button>
+            </SettingRow>
             <SettingRow title="Hide pinned tabs"
-                        description="Don't list pinned browser tabs in the Open tabs sidebar."
+                        description="Don't list pinned browser tabs in the Open tabs panel."
                         switchOn={props.appState.hidePinnedTabs}
                         onToggle={() => set({ hidePinnedTabs: !props.appState.hidePinnedTabs })}/>
             <SettingRow title="Show archived bookmarks"
