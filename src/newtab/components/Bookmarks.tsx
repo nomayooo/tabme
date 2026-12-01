@@ -44,7 +44,8 @@ export function Bookmarks(props: {
     const spaceId = props.appState.currentSpaceId
     if (props.appState.folders.some(f => f.spaceId === spaceId && !f.grid)) {
       // measured from the window, because the panel may still be sliding in
-      const width = window.innerWidth - (props.appState.sidebarCollapsed ? 0 : PANEL_WIDTH)
+      const panelWidth = props.appState.sidebarCollapsed ? 0 : (document.querySelector(".app-sidebar") as HTMLElement | null)?.offsetWidth ?? PANEL_WIDTH
+      const width = window.innerWidth - panelWidth
       dispatch({ type: Action.EnsureGrid, spaceId, capacity: Math.floor((width - 40) / (COLUMN_BASE_WIDTH + DEFAULT_COLUMN_SPAN * COLUMN_SPAN_STEP)) })
     }
   })
@@ -434,7 +435,7 @@ export function Bookmarks(props: {
     themeIcon = <IconSun/>
   }
 
-  const folders = props.appState.showArchived ? spaceFolders : spaceFolders.filter(f => !f.archived)
+  const folders = spaceFolders
   const allCollapsed = spaceFolders.length > 0 && spaceFolders.every(f => f.collapsed)
 
   const searchLC = props.appState.search.trim().toLowerCase()

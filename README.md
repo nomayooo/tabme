@@ -19,7 +19,7 @@
 * **Sticky notes** — double-click or right-click the board, or `Alt+N`. Pick a color and size (S, M, L); Delete removes and `Ctrl/Cmd+D` duplicates the selected note.
 * **Search** — "Search saved tabs" (`Ctrl/Cmd+F`) with "Show only search results" / "Show all bookmarks"; "Search tabs" in the panel.
 * **Import/Export** — all Chrome bookmarks, HTML, CSV, TXT or a Tabme backup; export a full JSON backup, HTML, CSV or TXT.
-* **Clean up** — remove duplicated bookmarks (highlighted first), show unused bookmarks, archive.
+* **Clean up** — remove duplicated bookmarks (highlighted first), show unused bookmarks.
 * **Keyboard** — arrow keys move between bookmarks, Enter opens; see Help → Keyboard shortcuts.
 
 ## Includes the following

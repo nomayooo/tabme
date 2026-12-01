@@ -122,10 +122,6 @@ export function SettingsWindow(props: {
                         description="Don't list pinned browser tabs in the Open tabs panel."
                         switchOn={props.appState.hidePinnedTabs}
                         onToggle={() => set({ hidePinnedTabs: !props.appState.hidePinnedTabs })}/>
-            <SettingRow title="Show archived bookmarks"
-                        description="Show archived folders and bookmarks, faded."
-                        switchOn={props.appState.showArchived}
-                        onToggle={() => dispatch({ type: Action.UpdateShowArchivedItems, value: !props.appState.showArchived })}/>
             <SettingRow title="Advanced mode"
                         description="Show quick Export and Import buttons in the top bar."
                         switchOn={props.appState.devMode}

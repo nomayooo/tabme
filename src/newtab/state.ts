@@ -75,7 +75,6 @@ export type IAppState = {
   selectedNoteId: number | undefined, // sticky note selected by click (Delete removes it, Cmd/Ctrl+D duplicates)
   searchShowAll: boolean, // while searching, show all bookmarks (matches are highlighted) instead of only results
   duplicateIds: number[], // duplicated bookmarks highlighted before removing them
-  showArchived: boolean;
   showNotUsed: boolean;
   sidebarCollapsed: boolean; // stored
   colorTheme?: ColorTheme; // stored
@@ -120,7 +119,6 @@ let initState: IAppState = {
   selectedNoteId: undefined,
   searchShowAll: false,
   duplicateIds: [],
-  showArchived: false,
   showNotUsed: false,
   sidebarCollapsed: false, //should be named "sidebarCollapsable"
   sidebarHovered: false,
@@ -174,7 +172,6 @@ export enum Action {
   SetTabsAndHistory = "set-tab-and-history",
   Reset = "reset",
   ToggleDarkMode = "toggle-dark-mode",
-  UpdateShowArchivedItems = "update-show-hidden-items",
   UpdateShowNotUsedItems = "update-show-not-used-items",
   CreateFolder = "create-folder",
   DeleteFolder = "delete-folder",
@@ -182,7 +179,6 @@ export enum Action {
   UpdateFolderTitle = "update-folder-title",
   UpdateFolderColumnMode = "update-folder-column-mode",
   UpdateFolderColor = "update-folder-color",
-  UpdateFolderArchived = "update-folder-archived",
   UpdateFolderItem = "update-folder-item",
   DeleteFolderItem = "delete-folder-item",
   AddBookmarkToFolder = "add-bookmark-to-folder",
@@ -248,14 +244,12 @@ export type FoldersAction =
   | { type: Action.SetTabsAndHistory; tabs: Tab[]; history: HistoryItem[] }
   | { type: Action.Reset }
   | { type: Action.ToggleDarkMode }
-  | { type: Action.UpdateShowArchivedItems; value: boolean }
   | { type: Action.UpdateShowNotUsedItems; value: boolean }
   | { type: Action.CreateFolder; newFolderId?: number, title?: string, items?: IFolderItem[], color?: string, spaceId?: number }
   | { type: Action.DeleteFolder; folderId: number }
   | { type: Action.MoveFolder; folderId: number; insertBeforeFolderId: number }
   | { type: Action.UpdateFolderTitle; folderId: number; title: string }
   | { type: Action.UpdateFolderColor; folderId: number; color: string }
-  | { type: Action.UpdateFolderArchived; folderId: number; archived: boolean }
   | {
   type: Action.UpdateFolderColumnMode;
   folderId: number;
@@ -583,9 +577,6 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       return { ...state, colorTheme: nextMode }
     }
 
-    case Action.UpdateShowArchivedItems: {
-      return { ...state, showArchived: action.value }
-    }
 
     case Action.UpdateShowNotUsedItems: {
       return { ...state, showNotUsed: action.value }
@@ -680,15 +671,6 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         ...state,
         folders: updateFolder(state.folders, action.folderId, {
           color: action.color
-        })
-      }
-    }
-
-    case Action.UpdateFolderArchived: {
-      return {
-        ...state,
-        folders: updateFolder(state.folders, action.folderId, {
-          archived: action.archived
         })
       }
     }
@@ -1307,6 +1289,16 @@ export function migrateSpaces(state: { folders: IFolder[], spaces: ISpace[], cur
     state.notes = []
   }
   state.folders = assignFoldersToSpaces(state.folders, state.spaces)
+  // Archive was removed: archived folders and bookmarks of older versions become visible again
+  if (state.folders.some(f => f.archived || f.items.some(i => i.archived))) {
+    state.folders = state.folders.map(f => {
+      const { archived, ...folder } = f
+      return { ...folder, items: f.items.map(i => {
+        const { archived: itemArchived, ...item } = i
+        return item
+      }) }
+    })
+  }
   if (!state.spaces.some(s => s.id === state.currentSpaceId)) {
     state.currentSpaceId = state.spaces[0].id
   }
@@ -1320,9 +1312,6 @@ export function getFolderById(state: IAppState, folderId: number): IFolder | und
   return state.folders.find(f => f.id === folderId)
 }
 
-export function canShowArchived(appState: IAppState) {
-  return appState.showArchived || appState.search.length > 0
-}
 
 export function executeCustomAction(actionUrl: string, dispatch: ActionDispatcher): void {
   const cAction: string = actionUrl.split("//")[1] || ""

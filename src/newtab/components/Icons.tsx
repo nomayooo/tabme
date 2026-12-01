@@ -52,12 +52,6 @@ export const IconSettings = (p: IconProps) => <Svg {...p}>
   <path d="M4 12h4M10 9h4M16 15h4"/>
 </Svg>
 
-export const IconArchive = (p: IconProps) => <Svg {...p}>
-  <rect x="3.5" y="4.5" width="17" height="4" rx="1"/>
-  <path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10"/>
-  <path d="M10 12.5h4"/>
-</Svg>
-
 export const IconFolderPlus = (p: IconProps) => <Svg {...p}>
   <path d="M3.5 7.5a1 1 0 0 1 1-1h4.2l2 2h8.8a1 1 0 0 1 1 1v8.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>
   <path d="M12 11.5v5M9.5 14h5"/>

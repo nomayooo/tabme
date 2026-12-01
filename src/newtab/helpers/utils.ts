@@ -104,10 +104,6 @@ export function filterTabsBySearch(
   })
 }
 
-export function hasArchivedItems(folders: IFolder[]): boolean {
-  return folders.some(f => f.archived || f.items.some(i => i.archived))
-}
-
 export function hasItemsToHighlight(folders: IFolder[], historyItems: HistoryItem[]): boolean {
   return folders.some(f => f.items.some(i => isFolderItemNotUsed(i, historyItems)))
 }

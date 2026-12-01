@@ -16,7 +16,7 @@ export interface IFolder {
   items: IFolderItem[]
   color?: string
   twoColumn?: boolean
-  archived?: boolean
+  archived?: boolean // only in data of older versions (Archive was removed)
   spaceId?: number
   collapsed?: boolean
   grid?: IGridPosition
@@ -27,7 +27,7 @@ export interface IFolderItem {
   favIconUrl: string
   title: string
   url: string
-  archived?: boolean
+  archived?: boolean // only in data of older versions (Archive was removed)
   isSection?: boolean // a section is the header of a group of bookmarks
   inEdit?: boolean
   tags?: string[]

@@ -124,7 +124,6 @@ export function FolderItem(props: {
     <div className={
       "folder-item "
       + (showMenu ? "selected " : "")
-      + (props.item.archived ? "archived " : "")
       + (props.item.isSection ? "section " : "")
       + (props.appState.selectedItemIds.includes(props.item.id) ? "multi-selected " : "")
       + (props.appState.duplicateIds.includes(props.item.id) ? "duplicate " : "")

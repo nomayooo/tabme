@@ -101,7 +101,7 @@ function csvCell(val: string): string {
 }
 
 export function exportAsCSV(spaces: ISpace[], folders: IFolder[]): string {
-  const rows: string[][] = [["space", "folder", "group", "title", "url", "tags", "archived"]]
+  const rows: string[][] = [["space", "folder", "group", "title", "url", "tags"]]
   spaces.forEach(space => {
     folders.filter(f => f.spaceId === space.id).forEach(folder => {
       let group = ""
@@ -109,7 +109,7 @@ export function exportAsCSV(spaces: ISpace[], folders: IFolder[]): string {
         if (item.isSection) {
           group = item.title
         } else {
-          rows.push([space.title, folder.title, group, item.title, item.url, (item.tags ?? []).join(" "), item.archived ? "yes" : ""])
+          rows.push([space.title, folder.title, group, item.title, item.url, (item.tags ?? []).join(" ")])
         }
       })
     })
