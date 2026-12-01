@@ -4262,3 +4262,18 @@ body.dark-theme {
 .folder-item.section .folder-item__inner {
     padding-left: 10px;
 }
+
+/* "⋯" button of a bookmark: 4px gap to the bookmark (and to the group highlight), like 1.61 */
+.folder-item .folder-item__menu {
+    margin-right: 4px;
+    box-shadow: none;
+    filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.2));
+}
+
+.folder-item .folder-item__menu .icon {
+    opacity: 0.7;
+}
+
+.folder-item .folder-item__menu:hover .icon {
+    opacity: 1;
+}
