@@ -1,4 +1,4 @@
-import { ColorTheme, IFavorite, IFolder, IFolderItem, ISpace, IStickyNote } from "./helpers/types"
+import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISpace, IStickyNote } from "./helpers/types"
 import { TabGroupInfo } from "./helpers/tabs"
 import { applyTheme, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
@@ -215,6 +215,11 @@ export enum Action {
   AddItemsToFolder = "add-items-to-folder",
   GroupItems = "group-items",
   UngroupSection = "ungroup-section",
+
+  // Grid layout
+  EnsureGrid = "ensure-grid",
+  MoveFolderInGrid = "move-folder-in-grid",
+  SetColumnSpan = "set-column-span",
 }
 
 export type FoldersAction =
@@ -290,7 +295,24 @@ export type FoldersAction =
   | { type: Action.MoveItems; itemIds: number[]; folderId: number; insertBeforeItemId?: number }
   | { type: Action.AddItemsToFolder; items: IFolderItem[]; folderId: number; insertBeforeItemId?: number }
   | { type: Action.GroupItems; itemIds: number[]; title: string; sectionId: number }
-  | { type: Action.UngroupSection; sectionId: number };
+  | { type: Action.UngroupSection; sectionId: number }
+  | { type: Action.EnsureGrid; spaceId: number; capacity: number }
+  | { type: Action.MoveFolderInGrid; folderId: number; target: GridDropTarget }
+  | { type: Action.SetColumnSpan; spaceId: number; row: number; col: number; span: number };
+
+export type GridDropTarget =
+  | { kind: "before-folder"; folderId: number }
+  | { kind: "column-end"; row: number; col: number }
+  | { kind: "new-column"; row: number; col: number } // a new column at this index of the row
+  | { kind: "new-row" }
+
+export const DEFAULT_COLUMN_SPAN = 2
+export const MIN_COLUMN_SPAN = 1
+export const MAX_COLUMN_SPAN = 5
+
+export function getColumnSpan(space: ISpace | undefined, row: number, col: number): number {
+  return space?.columnSpans?.[`${row}:${col}`] ?? DEFAULT_COLUMN_SPAN
+}
 
 export type ActionDispatcher = (action: FoldersAction) => void;
 
@@ -607,10 +629,13 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
     }
 
     case Action.DeleteFolder: {
-      return {
-        ...state,
-        folders: state.folders.filter((f) => f.id !== action.folderId)
+      const deleted = state.folders.find(f => f.id === action.folderId)
+      const folders = state.folders.filter((f) => f.id !== action.folderId)
+      if (deleted?.spaceId === undefined) {
+        return { ...state, folders }
       }
+      // an emptied column or row of the Grid disappears
+      return { ...state, ...normalizeGrid(folders, state.spaces, deleted.spaceId) }
     }
 
     case Action.MoveFolder: {
@@ -826,7 +851,11 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       // move folder to the end of the list so it appears last in the target space
       return {
         ...state,
-        folders: [...state.folders.filter(f => f.id !== action.folderId), { ...folder, spaceId: action.spaceId }]
+        ...normalizeGrid(
+          [...state.folders.filter(f => f.id !== action.folderId), { ...folder, spaceId: action.spaceId, grid: undefined }],
+          state.spaces,
+          folder.spaceId ?? state.currentSpaceId
+        )
       }
     }
 
@@ -1004,6 +1033,101 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       return { ...state, folders: updateFolder(state.folders, folder.id, { items }) }
     }
 
+    case Action.EnsureGrid: {
+      // folders without a Grid position (new, imported or from older versions) are placed automatically
+      const inSpace = state.folders.filter(f => f.spaceId === action.spaceId)
+      if (!inSpace.some(f => !f.grid)) {
+        return state
+      }
+      const positioned = inSpace.filter(f => f.grid)
+      const heights = new Map<string, number>()
+      positioned.forEach(f => {
+        const key = `${f.grid!.row}:${f.grid!.col}`
+        heights.set(key, (heights.get(key) ?? 0) + estimateFolderHeight(f))
+      })
+      let lastRow = positioned.length > 0 ? Math.max(...positioned.map(f => f.grid!.row)) : 0
+      const capacity = Math.max(1, action.capacity)
+      const assigned = new Map<number, IGridPosition>()
+      inSpace.filter(f => !f.grid).forEach(f => {
+        const columns: number[] = []
+        heights.forEach((_h, key) => {
+          const [r, c] = key.split(":").map(Number)
+          if (r === lastRow) {
+            columns.push(c)
+          }
+        })
+        let col: number
+        if (columns.length < capacity) {
+          col = columns.length === 0 ? 0 : Math.max(...columns) + 1
+        } else {
+          col = columns.reduce((best, c) => heights.get(`${lastRow}:${c}`)! < heights.get(`${lastRow}:${best}`)! ? c : best, columns[0])
+        }
+        const key = `${lastRow}:${col}`
+        heights.set(key, (heights.get(key) ?? 0) + estimateFolderHeight(f))
+        assigned.set(f.id, { row: lastRow, col })
+      })
+      return {
+        ...state,
+        folders: state.folders.map(f => assigned.has(f.id) ? { ...f, grid: assigned.get(f.id) } : f)
+      }
+    }
+
+    case Action.MoveFolderInGrid: {
+      const folder = state.folders.find(f => f.id === action.folderId)
+      if (!folder || folder.spaceId === undefined) {
+        return state
+      }
+      const spaceId = folder.spaceId
+      const target = action.target
+      let folders = state.folders.filter(f => f.id !== folder.id)
+      let spaces = state.spaces
+      let moved: IFolder
+      if (target.kind === "before-folder") {
+        const anchor = folders.find(f => f.id === target.folderId)
+        if (!anchor) {
+          return state
+        }
+        moved = { ...folder, grid: anchor.grid }
+        const index = folders.indexOf(anchor)
+        folders = [...folders.slice(0, index), moved, ...folders.slice(index)]
+      } else if (target.kind === "column-end") {
+        moved = { ...folder, grid: { row: target.row, col: target.col } }
+        folders = [...folders, moved]
+      } else if (target.kind === "new-column") {
+        // shift the columns of the row to make room (and their widths)
+        folders = folders.map(f => f.spaceId === spaceId && f.grid && f.grid.row === target.row && f.grid.col >= target.col
+          ? { ...f, grid: { row: f.grid.row, col: f.grid.col + 1 } } : f)
+        spaces = state.spaces.map(s => {
+          if (s.id !== spaceId || !s.columnSpans) {
+            return s
+          }
+          const columnSpans: { [key: string]: number } = {}
+          Object.keys(s.columnSpans).forEach(key => {
+            const [r, c] = key.split(":").map(Number)
+            columnSpans[r === target.row && c >= target.col ? `${r}:${c + 1}` : key] = s.columnSpans![key]
+          })
+          return { ...s, columnSpans }
+        })
+        moved = { ...folder, grid: { row: target.row, col: target.col } }
+        folders = [...folders, moved]
+      } else {
+        const rows = folders.filter(f => f.spaceId === spaceId && f.grid).map(f => f.grid!.row)
+        moved = { ...folder, grid: { row: rows.length > 0 ? Math.max(...rows) + 1 : 0, col: 0 } }
+        folders = [...folders, moved]
+      }
+      return { ...state, ...normalizeGrid(folders, spaces, spaceId) }
+    }
+
+    case Action.SetColumnSpan: {
+      const span = Math.min(MAX_COLUMN_SPAN, Math.max(MIN_COLUMN_SPAN, Math.round(action.span)))
+      return {
+        ...state,
+        spaces: state.spaces.map(s => s.id === action.spaceId
+          ? { ...s, columnSpans: { ...(s.columnSpans ?? {}), [`${action.row}:${action.col}`]: span } }
+          : s)
+      }
+    }
+
     default:
       throw new Error("Unknown action")
   }
@@ -1044,6 +1168,45 @@ function updateFolderItem(
 
     return { ...folder, items }
   })
+}
+
+// rough height of a folder, used to balance columns of the Grid
+export function estimateFolderHeight(folder: IFolder): number {
+  if (folder.collapsed) {
+    return 90
+  }
+  return 76 + folder.items.filter(i => !i.archived).length * 30
+}
+
+// Removes empty rows and columns of the Grid of a space, so rows and columns are numbered 0, 1, 2…
+function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): { folders: IFolder[], spaces: ISpace[] } {
+  const inSpace = folders.filter(f => f.spaceId === spaceId && f.grid)
+  const rows = Array.from(new Set(inSpace.map(f => f.grid!.row))).sort((a, b) => a - b)
+  const mapping = new Map<string, string>() // "row:col" -> new "row:col"
+  rows.forEach((row, newRow) => {
+    const cols = Array.from(new Set(inSpace.filter(f => f.grid!.row === row).map(f => f.grid!.col))).sort((a, b) => a - b)
+    cols.forEach((col, newCol) => mapping.set(`${row}:${col}`, `${newRow}:${newCol}`))
+  })
+  const newFolders = folders.map(f => {
+    if (f.spaceId !== spaceId || !f.grid) {
+      return f
+    }
+    const [row, col] = mapping.get(`${f.grid.row}:${f.grid.col}`)!.split(":").map(Number)
+    return row === f.grid.row && col === f.grid.col ? f : { ...f, grid: { row, col } }
+  })
+  const newSpaces = spaces.map(s => {
+    if (s.id !== spaceId || !s.columnSpans) {
+      return s
+    }
+    const columnSpans: { [key: string]: number } = {}
+    Object.keys(s.columnSpans).forEach(key => {
+      if (mapping.has(key)) {
+        columnSpans[mapping.get(key)!] = s.columnSpans![key]
+      }
+    })
+    return { ...s, columnSpans }
+  })
+  return { folders: newFolders, spaces: newSpaces }
 }
 
 // Inserts items before the given item (or at the end). Groups are never inserted into the middle of

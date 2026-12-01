@@ -3845,3 +3845,132 @@ body.dark-theme .folder-item.multi-selected .folder-item__inner {
     font-weight: 600;
     color: var(--muted-text-color);
 }
+
+/* ---- Grid: folders in columns, columns in rows ---- */
+.grid {
+    display: inline-flex;
+    flex-direction: column;
+    min-width: 100%;
+    padding: 0 12px 120px;
+    box-sizing: border-box;
+}
+
+.grid-row {
+    display: flex;
+    align-items: stretch;
+}
+
+.grid-row + .grid-row {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed transparent;
+}
+
+.grid-column {
+    position: relative;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    padding-bottom: 24px;
+}
+
+.grid-column .folder {
+    width: auto;
+}
+
+.grid-gutter {
+    flex-shrink: 0;
+    width: 8px;
+}
+
+/* gutters and the new row zone are drop targets while a folder is dragged */
+body.grid-dragging .grid-gutter {
+    border-radius: 4px;
+    background-color: rgba(37, 99, 235, 0.06);
+}
+
+.grid-new-row {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    height: 64px;
+    margin: 12px 20px 0;
+    border: 2px dashed var(--input-border-color);
+    border-radius: 12px;
+    color: var(--muted-text-color);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+body.grid-dragging .grid-new-row {
+    display: flex;
+}
+
+.grid-new-row.grid-drop-active {
+    border-color: var(--accent-color);
+    background-color: var(--accent-soft-color);
+    color: var(--accent-text-color);
+}
+
+.grid-drop-indicator {
+    position: fixed;
+    z-index: 50;
+    display: none;
+    border-radius: 2px;
+    background-color: var(--accent-color);
+    pointer-events: none;
+}
+
+.grid-drag-source {
+    opacity: 0.35;
+}
+
+.grid-dad-dummy {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 60;
+}
+
+/* resize handle at the right edge of a column */
+.grid-column__resize {
+    position: absolute;
+    top: 14px;
+    right: -6px;
+    bottom: 24px;
+    z-index: 3;
+    width: 12px;
+    cursor: col-resize;
+    outline: none;
+}
+
+.grid-column__resize::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 5px;
+    width: 2px;
+    border-radius: 1px;
+    background-color: transparent;
+    transition: background-color 100ms;
+}
+
+.grid-column:hover > .grid-column__resize::after {
+    background-color: var(--border-color);
+}
+
+.grid-column__resize:hover::after,
+.grid-column__resize:focus-visible::after,
+body.col-resizing .grid-column__resize::after {
+    background-color: var(--accent-color);
+}
+
+body.col-resizing,
+body.col-resizing * {
+    cursor: col-resize !important;
+    user-select: none;
+}
+
+body.grid-dragging .grid-column__resize {
+    display: none;
+}

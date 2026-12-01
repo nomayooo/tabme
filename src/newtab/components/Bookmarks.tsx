@@ -1,7 +1,11 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
 import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
-import { Action, DispatchContext, executeCustomAction, getSpaceFolders, IAppState, isFilteringActive, retrySaving } from "../state"
+import {
+  Action, DEFAULT_COLUMN_SPAN, DispatchContext, estimateFolderHeight, executeCustomAction, getColumnSpan, getCurrentSpace, getSpaceFolders, IAppState,
+  isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving
+} from "../state"
+import { runGridFolderDrag } from "../helpers/gridDragAndDrop"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { createFolder, getCanDragChecker, showMessage, showMessageWithUndo } from "../helpers/actions"
 import { clearPressedKeys } from "../helpers/keyboardManager"
@@ -33,6 +37,15 @@ export function Bookmarks(props: {
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
   const [creatingFolder, setCreatingFolder] = useState<boolean>(false)
   const [helpVisibility, setHelpVisibility] = useState<boolean>(false)
+
+  // folders without a place in the Grid (new, imported, from older versions) get one
+  useEffect(() => {
+    const spaceId = props.appState.currentSpaceId
+    if (props.appState.folders.some(f => f.spaceId === spaceId && !f.grid)) {
+      const width = boardRef.current?.clientWidth || boardWidth
+      dispatch({ type: Action.EnsureGrid, spaceId, capacity: Math.floor((width - 40) / (COLUMN_BASE_WIDTH + DEFAULT_COLUMN_SPAN * COLUMN_SPAN_STEP)) })
+    }
+  })
   const boardRef = useRef<HTMLDivElement>(null)
   const [boardWidth, setBoardWidth] = useState<number>(window.innerWidth - 360)
 
@@ -81,15 +94,6 @@ export function Bookmarks(props: {
         }
         setMouseDownEvent(undefined)
       }
-      const onDropFolder = (folderId: number, insertBeforeFolderId: number) => {
-        dispatch({
-          type: Action.MoveFolder,
-          folderId,
-          insertBeforeFolderId
-        })
-
-        setMouseDownEvent(undefined)
-      }
       const onCancel = () => {
         setMouseDownEvent(undefined)
       }
@@ -136,6 +140,20 @@ export function Bookmarks(props: {
       }
 
       const canDrag = getCanDragChecker(props.appState.search || (props.appState.tagFilter ? "#" + props.appState.tagFilter : ""), dispatch)
+      // folders are dragged by their title within the Grid
+      const target = mouseDownEvent.target as HTMLElement
+      const folderHeader = target.closest(".draggable-folder") as HTMLElement | null
+      const onHeaderControl = !!target.closest(".folder-title__button, .folder-title__collapse, input, .dropdown-menu")
+      if (folderHeader && !onHeaderControl && mouseDownEvent.button === 0) {
+        if (!canDrag()) {
+          setMouseDownEvent(undefined)
+          return
+        }
+        return runGridFolderDrag(mouseDownEvent, folderHeader, (folderId, gridTarget) => {
+          dispatch({ type: Action.MoveFolderInGrid, folderId, target: gridTarget })
+          setMouseDownEvent(undefined)
+        }, onCancel)
+      }
       return bindDADItemEffect(mouseDownEvent,
         {
           isFolderItem: true,
@@ -143,10 +161,6 @@ export function Bookmarks(props: {
           onCancel,
           onClick,
           onDragStarted: canDrag
-        },
-        {
-          onDrop: onDropFolder,
-          onCancel
         }
       )
     }
@@ -323,7 +337,8 @@ export function Bookmarks(props: {
 
   function onBoardDoubleClick(e: React.MouseEvent) {
     // double click on empty area of the board creates a sticky note
-    if (e.target !== e.currentTarget) {
+    const target = e.target as HTMLElement
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter")) {
       return
     }
     // notes are positioned relative to the board, also when clicking an empty part of a Grid column
@@ -406,16 +421,42 @@ export function Bookmarks(props: {
               </div>
     )
 
-  // Grid layout: folders are placed one by one into the shortest column
-  const columnsCount = Math.max(1, Math.floor((boardWidth - BOARD_PADDING) / GRID_COLUMN_WIDTH))
-  const gridColumns: IFolder[][] = Array.from({ length: columnsCount }, () => [])
-  const columnHeights: number[] = new Array(columnsCount).fill(0)
-  folders.forEach(folder => {
-    const column = columnHeights.indexOf(Math.min(...columnHeights))
-    gridColumns[column].push(folder)
-    columnHeights[column] += estimateFolderHeight(folder)
+  // Grid: folders are in columns, columns are in rows
+  const space = getCurrentSpace(props.appState)
+  const rowsMap = new Map<number, Map<number, IFolder[]>>()
+  const unplaced = folders.filter(f => !f.grid)
+  folders.filter(f => f.grid).forEach(f => {
+    const cols = rowsMap.get(f.grid!.row) ?? new Map<number, IFolder[]>()
+    cols.set(f.grid!.col, [...(cols.get(f.grid!.col) ?? []), f])
+    rowsMap.set(f.grid!.row, cols)
   })
-  const newFolderColumn = columnHeights.indexOf(Math.min(...columnHeights))
+  const rows = Array.from(rowsMap.keys()).sort((a, b) => a - b)
+  const lastRow = rows.length > 0 ? rows[rows.length - 1] : 0
+  // the "New folder" box is shown in the shortest column of the last row
+  let newFolderCol = 0
+  if (rowsMap.has(lastRow)) {
+    let best = Infinity
+    Array.from(rowsMap.get(lastRow)!.entries()).forEach(([col, list]) => {
+      const height = list.reduce((acc, f) => acc + estimateFolderHeight(f), 0)
+      if (height < best) {
+        best = height
+        newFolderCol = col
+      }
+    })
+  }
+
+  function renderColumn(row: number, col: number, list: IFolder[], extra?: React.ReactNode) {
+    const span = getColumnSpan(space, row, col)
+    return <React.Fragment key={`${row}:${col}`}>
+      <div className="grid-column" data-row={row} data-col={col} style={{ width: COLUMN_BASE_WIDTH + span * COLUMN_SPAN_STEP }}>
+        {list.map(folder => <Folder appState={props.appState} key={folder.id} folder={folder}/>)}
+        {extra}
+        <ColumnResizeHandle row={row} col={col} span={span} title={list[0]?.title ?? "New folder"}
+                            onChange={(newSpan) => space && dispatch({ type: Action.SetColumnSpan, spaceId: space.id, row, col, span: newSpan })}/>
+      </div>
+      <div className="grid-gutter" data-row={row} data-col={col + 1}/>
+    </React.Fragment>
+  }
 
   return (
     <div className="bookmarks-box">
@@ -486,32 +527,28 @@ export function Bookmarks(props: {
         </div>
       </div>
 
-      <div className={"bookmarks" + (props.appState.useGridLayout ? " bookmarks--grid" : "")}
+      <div className="bookmarks bookmarks--grid"
            ref={boardRef}
            onMouseDown={onMouseDown}
            onDoubleClick={onBoardDoubleClick}>
 
-        {
-          props.appState.useGridLayout
-            ? <div className="grid-columns" onDoubleClick={onBoardDoubleClick}>
-              {gridColumns.map((column, index) => (
-                <div className="grid-column" key={index} onDoubleClick={onBoardDoubleClick}>
-                  {column.map(folder => <Folder appState={props.appState} key={folder.id} folder={folder}/>)}
-                  {index === newFolderColumn ? newFolderBox : null}
-                </div>
-              ))}
+        <div className="grid">
+          {rows.length === 0
+            ? <div className="grid-row" data-row={0}>
+              <div className="grid-gutter" data-row={0} data-col={0}/>
+              {renderColumn(0, 0, [], newFolderBox)}
             </div>
-            : <>
-              {folders.map((folder) => (
-                <Folder
-                  appState={props.appState}
-                  key={folder.id}
-                  folder={folder}
-                />
-              ))}
-              {newFolderBox}
-            </>
-        }
+            : rows.map(row => {
+              const cols = rowsMap.get(row)!
+              const colIds = Array.from(cols.keys()).sort((a, b) => a - b)
+              return <div className="grid-row" key={row} data-row={row}>
+                <div className="grid-gutter" data-row={row} data-col={0}/>
+                {colIds.map(col => renderColumn(row, col, cols.get(col)!, row === lastRow && col === newFolderCol ? newFolderBox : undefined))}
+                {row === lastRow && unplaced.length > 0 ? renderColumn(row, colIds[colIds.length - 1] + 1, unplaced) : null}
+              </div>
+            })}
+          <div className="grid-new-row">Add in a new row</div>
+        </div>
 
         <StickyNotes appState={props.appState}/>
       </div>
@@ -543,13 +580,52 @@ export function Bookmarks(props: {
 }
 
 
-const GRID_COLUMN_WIDTH = 372 // folder width + margins
-const BOARD_PADDING = 40
+const COLUMN_BASE_WIDTH = 252
+const COLUMN_SPAN_STEP = 60 // width of a column is COLUMN_BASE_WIDTH + span * COLUMN_SPAN_STEP
 
-// rough height of a folder, used to balance columns of the Grid layout
-function estimateFolderHeight(folder: IFolder): number {
-  if (folder.collapsed) {
-    return 90
+/**
+ * Handle at the right edge of a Grid column that changes its width (mouse or arrow keys).
+ */
+function ColumnResizeHandle(props: { row: number, col: number, span: number, title: string, onChange: (span: number) => void }) {
+  function onMouseDown(e: React.MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    const startX = e.clientX
+    const startSpan = props.span
+    document.body.classList.add("col-resizing")
+    const onMove = (ev: MouseEvent) => {
+      const span = Math.min(MAX_COLUMN_SPAN, Math.max(MIN_COLUMN_SPAN, startSpan + Math.round((ev.clientX - startX) / COLUMN_SPAN_STEP)))
+      if (span !== props.span) {
+        props.onChange(span)
+      }
+    }
+    const onUp = () => {
+      document.body.classList.remove("col-resizing")
+      document.removeEventListener("mousemove", onMove)
+      document.removeEventListener("mouseup", onUp)
+    }
+    document.addEventListener("mousemove", onMove)
+    document.addEventListener("mouseup", onUp)
   }
-  return 76 + folder.items.filter(i => !i.archived).length * 30
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault()
+      e.stopPropagation()
+      props.onChange(Math.min(MAX_COLUMN_SPAN, Math.max(MIN_COLUMN_SPAN, props.span + (e.key === "ArrowRight" ? 1 : -1))))
+    }
+  }
+
+  return <div className="grid-column__resize"
+              role="separator"
+              aria-orientation="vertical"
+              aria-valuenow={props.span}
+              aria-valuemin={MIN_COLUMN_SPAN}
+              aria-valuemax={MAX_COLUMN_SPAN}
+              aria-label={`Resize ${props.title} column`}
+              title={`Column width: ${props.span}. Drag or use arrow keys.`}
+              tabIndex={0}
+              onMouseDown={onMouseDown}
+              onKeyDown={onKeyDown}
+              onDoubleClick={e => e.stopPropagation()}/>
 }

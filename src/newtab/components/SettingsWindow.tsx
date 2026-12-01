@@ -92,10 +92,6 @@ export function SettingsWindow(props: {
                 ))}
               </div>
             </SettingRow>
-            <SettingRow title="Grid layout"
-                        description="Arrange folders in columns to see more bookmarks without scrolling."
-                        switchOn={props.appState.useGridLayout}
-                        onToggle={() => set({ useGridLayout: !props.appState.useGridLayout })}/>
           </div>
 
           <h3>Tabs and bookmarks</h3>
