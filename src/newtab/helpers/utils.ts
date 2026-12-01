@@ -531,3 +531,31 @@ export function findDuplicateItemIds(folders: IFolder[]): number[] {
   }))
   return res
 }
+
+function hexToHsl(hex: string): [number, number, number] | undefined {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) {
+    return undefined
+  }
+  const r = parseInt(m[1], 16) / 255, g = parseInt(m[2], 16) / 255, b = parseInt(m[3], 16) / 255
+  const max = Math.max(r, g, b), min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) {
+    return [0, 0, l * 100]
+  }
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h * 60, s * 100, l * 100]
+}
+
+// Soft two-tone gradient made from the folder color, used for folder headers
+export function getFolderGradient(color: string): string {
+  const hsl = hexToHsl(color)
+  if (!hsl || hsl[1] < 8) {
+    return color // gray and invalid colors stay solid
+  }
+  const [h, s, l] = hsl
+  const to = `hsl(${Math.round((h + 22) % 360)}, ${Math.min(100, Math.round(s + 6))}%, ${Math.max(45, Math.round(l - 5))}%)`
+  return `linear-gradient(100deg, ${color} 0%, ${to} 100%)`
+}

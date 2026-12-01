@@ -48,6 +48,8 @@ export type IAppState = {
   notes: IStickyNote[]; // stored
   tagFilter: string | undefined;
   showTagsManager: boolean;
+  openBookmarksInNewTab: boolean; // stored
+  hidePinnedTabs: boolean; // stored
   tabs: Tab[];
   historyItems: HistoryItem[];
   notification: {
@@ -81,6 +83,8 @@ let initState: IAppState = {
   notes: [],
   tagFilter: undefined,
   showTagsManager: false,
+  openBookmarksInNewTab: false,
+  hidePinnedTabs: false,
   historyItems: [],
   tabs: [],
   notification: { visible: false, message: "" },
@@ -264,6 +268,8 @@ export function stateReducer(state: IAppState, action: FoldersAction): IAppState
     || state.spaces !== newState.spaces
     || state.notes !== newState.notes
     || state.currentSpaceId !== newState.currentSpaceId
+    || state.openBookmarksInNewTab !== newState.openBookmarksInNewTab
+    || state.hidePinnedTabs !== newState.hidePinnedTabs
     || state.sidebarCollapsed !== newState.sidebarCollapsed
     || state.colorTheme !== newState.colorTheme
     || state.stat != newState.stat) {
@@ -301,6 +307,8 @@ const savingStateDefaultValues = {
   "spaces": [],
   "currentSpaceId": 0,
   "notes": [],
+  "openBookmarksInNewTab": false,
+  "hidePinnedTabs": false,
   "sidebarCollapsed": false,
   "colorTheme": 'system',
   "stat": undefined

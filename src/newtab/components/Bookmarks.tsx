@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
 import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasArchivedItems, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
-import { Action, DispatchContext, executeCustomAction, getCurrentSpace, getSpaceFolders, IAppState, isFilteringActive } from "../state"
+import { Action, DispatchContext, executeCustomAction, getSpaceFolders, IAppState, isFilteringActive } from "../state"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { createFolder, getCanDragChecker, showMessage, showMessageWithUndo } from "../helpers/actions"
 import { clearPressedKeys } from "../helpers/keyboardManager"
@@ -9,6 +9,12 @@ import { Folder } from "./Folder"
 import { DropdownMenu } from "./DropdownMenu"
 import { SpacesBar } from "./SpacesBar"
 import { InlineInput } from "./InlineInput"
+import { MenuItem } from "./MenuItem"
+import { ShortcutsModal } from "./ShortcutsModal"
+import {
+  IconArchive, IconBook, IconBookmarks, IconBroom, IconClock, IconCode, IconCollapse, IconExpand, IconExport, IconFolderPlus,
+  IconHelp, IconImport, IconKeyboard, IconMail, IconMoon, IconNewTab, IconNote, IconPin, IconSettings, IconSun, IconSystemTheme, IconTag
+} from "./Icons"
 import { TagsManager } from "./TagsManager"
 import { createStickyNote, StickyNotes } from "./StickyNotes"
 import {
@@ -25,6 +31,14 @@ export function Bookmarks(props: {
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
   const [exportMenuVisibility, setExportMenuVisibility] = useState<boolean>(false)
   const [creatingFolder, setCreatingFolder] = useState<boolean>(false)
+  const [helpVisibility, setHelpVisibility] = useState<boolean>(false)
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false)
+
+  useEffect(() => {
+    if (creatingFolder) {
+      document.querySelector(".folder--new")?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+    }
+  }, [creatingFolder])
   const [mouseDownEvent, setMouseDownEvent] = useState<React.MouseEvent | undefined>(undefined)
 
   const fileInput = useRef(null)
@@ -82,6 +96,8 @@ export function Bookmarks(props: {
             if (tab && tab.id) {
               chrome.tabs.update(tab.id, { active: true })
               chrome.windows.update(tab.windowId, { focused: true })
+            } else if (props.appState.openBookmarksInNewTab) {
+              chrome.tabs.create({ url: targetItem.url })
             } else {
               chrome.tabs.getCurrent(t => {
                 chrome.tabs.update(t?.id!, { url: targetItem.url })
@@ -160,6 +176,7 @@ export function Bookmarks(props: {
   function onToggleMore() {
     setMoreButtonsVisibility(!moreButtonsVisibility)
     setExportMenuVisibility(false)
+    setHelpVisibility(false)
   }
 
   function closeSettings() {
@@ -304,38 +321,17 @@ export function Bookmarks(props: {
   }
 
   function onShowShortcuts() {
-    closeSettings()
-    alert([
-      "Keyboard shortcuts",
-      "",
-      "Inside Tabme:",
-      "  Start typing — search",
-      "  Ctrl/Cmd + K or / — focus search",
-      "  Esc — clear search and tag filter",
-      "  Alt + 1…9 — switch space",
-      "  Alt + N — add sticky note",
-      "  Double-click empty area — add sticky note",
-      "",
-      "In the browser (change at chrome://extensions/shortcuts):",
-      "  Alt + T — open Tabme popup",
-      "  Alt + Y — open Tabme side panel",
-      "  Alt + U — open Tabme dashboard"
-    ].join("\n"))
-  }
-
-  function onSearchChange(event: React.ChangeEvent) {
-    dispatch({ type: Action.UpdateSearch, value: (event.target as any).value })
-  }
-
-  function onClearSearch() {
-    dispatch({ type: Action.UpdateSearch, value: "" })
+    setHelpVisibility(false)
+    setShowShortcuts(true)
   }
 
   function onReportBug() {
-    prompt("Share feedback or encountered issues to the email: gettabme@gmail.com \n\nThank you for using Tabme", "gettabme@gmail.com")
+    setHelpVisibility(false)
+    chrome.tabs.create({ url: "mailto:gettabme@gmail.com?subject=Tabme%20feedback", active: true })
   }
 
   function onHowToUse() {
+    setHelpVisibility(false)
     chrome.tabs.create({ url: "https://gettabme.com/guide.html", active: true })
   }
 
@@ -347,39 +343,39 @@ export function Bookmarks(props: {
     dispatch({ type: Action.ToggleDarkMode })
   }
 
+  function onToggleOpenInNewTab() {
+    dispatch({ type: Action.UpdateAppState, newState: { openBookmarksInNewTab: !props.appState.openBookmarksInNewTab } })
+  }
+
+  function onToggleHidePinned() {
+    dispatch({ type: Action.UpdateAppState, newState: { hidePinnedTabs: !props.appState.hidePinnedTabs } })
+  }
+
+  function onToggleHelp() {
+    setHelpVisibility(!helpVisibility)
+    closeSettings()
+  }
+
   function onAdvanced() {
     dispatch({ type: Action.UpdateAppState, newState: { devMode: !props.appState.devMode } })
   }
 
-  let toggleModeText = "System Color Theme"
+  let toggleModeText = "Theme: System"
+  let themeIcon = <IconSystemTheme/>
   if (props.appState.colorTheme === "dark") {
-    toggleModeText = "Dark Color Theme"
+    toggleModeText = "Theme: Dark"
+    themeIcon = <IconMoon/>
   } else if (props.appState.colorTheme === "light") {
-    toggleModeText = "Light Color Theme"
+    toggleModeText = "Theme: Light"
+    themeIcon = <IconSun/>
   }
 
   const folders = props.appState.showArchived ? spaceFolders : spaceFolders.filter(f => !f.archived)
   const allCollapsed = spaceFolders.length > 0 && spaceFolders.every(f => f.collapsed)
-  const currentSpace = getCurrentSpace(props.appState)
 
   return (
     <div className="bookmarks-box">
       <div className="bookmarks-menu">
-        <div style={{ display: "flex" }}>
-          <input
-            className="search"
-            autoFocus={true}
-            type="text"
-            placeholder={currentSpace && props.appState.spaces.length > 1 ? `Search in ${currentSpace.title}` : "Search in Tabme"}
-            value={props.appState.search}
-            onChange={onSearchChange}
-          />
-        </div>
-        {
-          props.appState.search !== ""
-            ? <button className={"btn__clear-search"} onClick={onClearSearch}>✕</button>
-            : null
-        }
         <SpacesBar appState={props.appState}/>
 
         <div className="menu-buttons">
@@ -387,7 +383,7 @@ export function Bookmarks(props: {
             props.appState.tagFilter
               ? <button className="btn__setting btn__setting--active btn__tag-filter"
                         title="Clear tag filter"
-                        onClick={onClearTagFilter}>#{props.appState.tagFilter} ✕</button>
+                        onClick={onClearTagFilter}>{props.appState.tagFilter} ✕</button>
               : null
           }
           {
@@ -403,33 +399,41 @@ export function Bookmarks(props: {
                  style={{ display: "none" }}
                  ref={fileInput}
                  onChange={onImportFile}/>
-          <button className={`btn__setting ${props.appState.showArchived ? "btn__setting--active" : ""}`}
-                  onClick={onToggleHidden}>{props.appState.showArchived ? "Hide archived" : "Show archived"}</button>
-          <button className={`btn__setting ${moreButtonsVisibility ? "btn__setting--active" : ""}`}
-                  onClick={onToggleMore}>{moreButtonsVisibility ? "Hide settings" : "Settings"}</button>
+          <button className={`btn__icon ${helpVisibility ? "btn__icon--active" : ""}`}
+                  title="Help"
+                  onClick={onToggleHelp}><IconHelp size={22}/></button>
+          {helpVisibility ? (
+            <DropdownMenu onClose={() => setHelpVisibility(false)} className={"dropdown-menu--settings dropdown-menu--help"}>
+              <MenuItem icon={<IconBook/>} onClick={onHowToUse}>Guide: How to use</MenuItem>
+              <MenuItem icon={<IconKeyboard/>} onClick={onShowShortcuts}>Keyboard shortcuts</MenuItem>
+              <MenuItem icon={<IconMail/>} onClick={onReportBug}>Report issue</MenuItem>
+            </DropdownMenu>
+          ) : null}
+          <button className={`btn__icon ${moreButtonsVisibility ? "btn__icon--active" : ""}`}
+                  title="Settings"
+                  onClick={onToggleMore}><IconSettings size={22}/></button>
           {moreButtonsVisibility ? (
             <DropdownMenu onClose={closeSettings} className={"dropdown-menu--settings"}>
-              <button className="dropdown-menu__button" onClick={onAddNote}>Add sticky note</button>
-              <button className="dropdown-menu__button" onClick={() => onCollapseAll(!allCollapsed)}>{allCollapsed ? "Expand all folders" : "Collapse all folders"}</button>
-              <button className="dropdown-menu__button" onClick={onManageTags}>Manage tags</button>
-              <button className="dropdown-menu__button" onClick={onRemoveDuplicates}>Remove duplicate bookmarks</button>
+              <MenuItem icon={allCollapsed ? <IconExpand/> : <IconCollapse/>}
+                        onClick={() => onCollapseAll(!allCollapsed)}>{allCollapsed ? "Expand all folders" : "Collapse all folders"}</MenuItem>
+              <MenuItem icon={<IconClock/>} switchOn={props.appState.showNotUsed} onClick={onToggleNotUsed}>Show unused bookmarks</MenuItem>
+              <MenuItem icon={<IconBroom/>} onClick={onRemoveDuplicates}>Remove duplicated bookmarks</MenuItem>
+              <MenuItem icon={<IconTag/>} onClick={onManageTags}>Edit tags</MenuItem>
               <div className="dropdown-menu__separator"/>
-              <button className="dropdown-menu__button" onClick={onToggleNotUsed}>
-                {props.appState.showNotUsed ? "Unhighlight not used" : "Highlight not used"}
-              </button>
-              <button className="dropdown-menu__button" onClick={onToggleMode}>{toggleModeText}</button>
-              <button className="dropdown-menu__button" onClick={onImportExistingBookmarks}>Import browser bookmarks</button>
-              <button className="dropdown-menu__button" onClick={onImportFileClick}>Import from file (HTML, CSV, TXT, JSON)</button>
-              <button className="dropdown-menu__button" onClick={() => setExportMenuVisibility(!exportMenuVisibility)}>Export {exportMenuVisibility ? "▴" : "▾"}</button>
+              <MenuItem icon={themeIcon} onClick={onToggleMode}>{toggleModeText}</MenuItem>
+              <MenuItem icon={<IconArchive/>} switchOn={props.appState.showArchived} onClick={onToggleHidden}>Show archived</MenuItem>
+              <MenuItem icon={<IconNewTab/>} switchOn={props.appState.openBookmarksInNewTab} onClick={onToggleOpenInNewTab}>Open bookmarks in new tab</MenuItem>
+              <MenuItem icon={<IconPin/>} switchOn={props.appState.hidePinnedTabs} onClick={onToggleHidePinned}>Hide pinned tabs in the sidebar</MenuItem>
+              <div className="dropdown-menu__separator"/>
+              <MenuItem icon={<IconBookmarks/>} onClick={onImportExistingBookmarks}>Import browser bookmarks</MenuItem>
+              <MenuItem icon={<IconImport/>} onClick={onImportFileClick}>Import from file</MenuItem>
+              <MenuItem icon={<IconExport/>} onClick={() => setExportMenuVisibility(!exportMenuVisibility)}>Export &amp; backup {exportMenuVisibility ? "▴" : "▾"}</MenuItem>
               {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("json")}>Full backup (JSON)</button> : null}
               {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("html")}>Bookmarks file (HTML)</button> : null}
               {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("csv")}>Spreadsheet (CSV)</button> : null}
               {exportMenuVisibility ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onExport("txt")}>List of URLs (TXT)</button> : null}
               <div className="dropdown-menu__separator"/>
-              <button className="dropdown-menu__button" onClick={onAdvanced}>Advanced mode</button>
-              <button className="dropdown-menu__button" onClick={onShowShortcuts}>Keyboard shortcuts</button>
-              <button className="dropdown-menu__button" onClick={onHowToUse}>Guide: How to use</button>
-              <button className="dropdown-menu__button" onClick={onReportBug}>Report issue</button>
+              <MenuItem icon={<IconCode/>} switchOn={props.appState.devMode} onClick={onAdvanced}>Advanced mode</MenuItem>
             </DropdownMenu>
           ) : null}
         </div>
@@ -469,6 +473,11 @@ export function Bookmarks(props: {
         <StickyNotes appState={props.appState}/>
       </div>
       {props.appState.showTagsManager ? <TagsManager appState={props.appState}/> : null}
+      {showShortcuts ? <ShortcutsModal onClose={() => setShowShortcuts(false)}/> : null}
+      <div className="board-toolbar">
+        <button className="btn__icon" title="New folder" onClick={onStartCreatingFolder}><IconFolderPlus size={22}/></button>
+        <button className="btn__icon" title="New sticky note (Alt+N)" onClick={onAddNote}><IconNote size={22}/></button>
+      </div>
     </div>
   )
 }

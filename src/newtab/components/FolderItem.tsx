@@ -3,6 +3,9 @@ import { IFolder, IFolderItem } from "../helpers/types"
 import { hlSearch, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
+import { BookmarkMenu } from "./BookmarkMenu"
+import { IconMore } from "./Icons"
+import { Favicon } from "./Favicon"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
 export function FolderItem(props: {
@@ -17,11 +20,6 @@ export function FolderItem(props: {
   function onRenameItem() {
     setShowMenu(false)
     setEditing(true)
-  }
-
-  function onOpenNewTab() {
-    chrome.tabs.create({ url: props.item.url })
-    setShowMenu(false)
   }
 
   function setEditing(val: boolean) {
@@ -49,63 +47,6 @@ export function FolderItem(props: {
       itemId: props.item.id
     })
     showMessageWithUndo("Link has been deleted", dispatch)
-  }
-
-  function onCopyUrl() {
-    navigator.clipboard.writeText(props.item.url)
-    setShowMenu(false)
-    showMessage("URL has been copied", dispatch)
-  }
-
-  function onEditUrl() {
-    const newUrl = prompt("Edit URL", props.item.url)
-
-    if (newUrl) {
-      dispatch({
-        type: Action.UpdateFolderItem,
-        folderId: props.folder.id,
-        itemId: props.item.id,
-        url: newUrl
-      })
-      showMessageWithUndo("URL has been updated", dispatch)
-    }
-  }
-
-  function onArchive() {
-    dispatch({
-      type: Action.UpdateFolderItem,
-      folderId: props.folder.id,
-      itemId: props.item.id,
-      archived: true
-    })
-    showMessageWithUndo("Item has been archived", dispatch)
-  }
-
-  function onRestore() {
-    dispatch({
-      type: Action.UpdateFolderItem,
-      folderId: props.folder.id,
-      itemId: props.item.id,
-      archived: false
-    })
-    showMessage("Item has been restored", dispatch)
-  }
-
-  function onEditTags() {
-    setShowMenu(false)
-    const current = (props.item.tags ?? []).join(", ")
-    const res = prompt("Tags separated by commas, e.g.: work, reading", current)
-    if (res === null) {
-      return
-    }
-    const tags = Array.from(new Set(res.split(",").map(normalizeTag).filter(t => t !== "")))
-    dispatch({
-      type: Action.UpdateFolderItem,
-      folderId: props.folder.id,
-      itemId: props.item.id,
-      tags
-    })
-    showMessageWithUndo(tags.length > 0 ? "Tags have been updated" : "Tags have been removed", dispatch)
   }
 
   function onTagClick(e: React.MouseEvent, tag: string) {
@@ -186,19 +127,10 @@ export function FolderItem(props: {
       + (props.item.isSection ? "section " : "")
     }>
       {showMenu && !props.item.isSection ? (
-        <DropdownMenu onClose={() => setShowMenu(false)} className={"dropdown-menu--folder-item"}>
-          <button className="dropdown-menu__button" onClick={onOpenNewTab}>Open in New Tab</button>
-          <button className="dropdown-menu__button" onClick={onRenameItem}>Rename</button>
-          <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
-          <button className="dropdown-menu__button" onClick={onEditUrl}>Edit url</button>
-          <button className="dropdown-menu__button" onClick={onEditTags}>Edit tags</button>
-          {
-            props.item.archived
-              ? <button className="dropdown-menu__button" onClick={onRestore}>Restore</button>
-              : <button className="dropdown-menu__button" onClick={onArchive}>Archive</button>
-          }
-          <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDeleteItem}>Delete</button>
-        </DropdownMenu>
+        <BookmarkMenu item={props.item}
+                      folder={props.folder}
+                      appState={props.appState}
+                      onClose={() => setShowMenu(false)}/>
       ) : null}
 
       {showMenu && props.item.isSection ? (
@@ -213,13 +145,14 @@ export function FolderItem(props: {
       ) : null}
 
       <button className="folder-item__menu"
-              onClick={() => setShowMenu(!showMenu)}>⋯
+              title="Edit bookmark"
+              onClick={() => setShowMenu(!showMenu)}><IconMore size={16}/>
       </button>
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
            title={props.item.url}
            onContextMenu={onContextMenu}>
-        <img src={props.item.favIconUrl} alt=""/>
+        {props.item.isSection ? null : <Favicon src={props.item.favIconUrl}/>}
         {
           props.item.isSection
             ? <span className="folder-item__group-toggle stop-dad-propagation"
@@ -239,8 +172,8 @@ export function FolderItem(props: {
             ? <span className="folder-item__tags">
               {props.item.tags.map(tag => <span key={tag}
                                                 className={`folder-item__tag stop-dad-propagation ${props.appState.tagFilter === tag ? "active" : ""}`}
-                                                title={`Show only bookmarks tagged #${tag}`}
-                                                onClick={(e) => onTagClick(e, tag)}>#{tag}</span>)}
+                                                title={`Show only bookmarks tagged "${tag}"`}
+                                                onClick={(e) => onTagClick(e, tag)}>{tag}</span>)}
             </span>
             : null
         }

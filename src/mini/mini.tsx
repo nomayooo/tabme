@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react"
 import ReactDOM from "react-dom"
 import { getBC, getSpaceFolders, getStateFromLS, ISavingAppState, migrateSpaces } from "../newtab/state"
-import { applyTheme, convertTabToItem, filterItemsBySearch, genUniqId, getRandomHEXColor, isCustomActionItem } from "../newtab/helpers/utils"
+import { applyTheme, convertTabToItem, filterItemsBySearch, genUniqId, getFolderGradient, getRandomHEXColor, isCustomActionItem } from "../newtab/helpers/utils"
+import { Favicon } from "../newtab/components/Favicon"
 import { IFolder, IFolderItem } from "../newtab/helpers/types"
 import { isTabmeTab } from "../newtab/helpers/isTabmeTab"
 import Tab = chrome.tabs.Tab
@@ -178,6 +179,68 @@ function MiniApp() {
 
   const searchLC = search.trim().toLowerCase()
 
+  if (MODE === "popup") {
+    // the popup is made for saving the current tab: choose a folder and press Enter
+    const options = [...folders.map(f => f.id), NEW_FOLDER]
+    const onFolderKeyDown = (e: React.KeyboardEvent) => {
+      const index = options.indexOf(selectedFolderId)
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault()
+        const next = options[(index + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length]
+        setTargetFolderId(next)
+        ;(document.querySelector(`[data-folder-option="${next}"]`) as HTMLElement | null)?.focus()
+      } else if (e.key === "Enter") {
+        e.preventDefault()
+        onSaveTab()
+      }
+    }
+
+    return <div className="mini mini--popup">
+      <div className="mini__header mini__header--popup">
+        <select className="mini__select mini__select--space" value={currentSpaceId} onChange={onSpaceChange} title="Space">
+          {state.spaces.map(s => <option key={s.id} value={s.id}>{s.title}</option>)}
+        </select>
+        <button className="btn__setting mini__btn" onClick={openTabme} title="Open Tabme dashboard (Alt+U)">Open Tabme</button>
+      </div>
+
+      <div className="mini__current-tab" title={activeTab?.url}>
+        <Favicon src={activeTab?.favIconUrl}/>
+        <div className="mini__current-tab-text">
+          <div className="mini__current-tab-title">{canSave ? (activeTab?.title || activeTab?.url) : "This page can not be saved"}</div>
+          {canSave ? <div className="mini__current-tab-url">{activeTab?.url}</div> : null}
+        </div>
+      </div>
+
+      <div className="mini__folder-buttons" onKeyDown={onFolderKeyDown}>
+        {folders.map(f => (
+          <button key={f.id}
+                  data-folder-option={f.id}
+                  className={"mini__folder-button" + (f.id === selectedFolderId ? " mini__folder-button--selected" : "")}
+                  style={{ background: getFolderGradient(f.color || "#f0f0f0") }}
+                  autoFocus={f.id === selectedFolderId}
+                  onClick={() => setTargetFolderId(f.id)}
+                  onDoubleClick={onSaveTab}>
+            {f.title}
+          </button>
+        ))}
+        <button data-folder-option={NEW_FOLDER}
+                className={"mini__folder-button mini__folder-button--new" + (selectedFolderId === NEW_FOLDER ? " mini__folder-button--selected" : "")}
+                autoFocus={folders.length === 0}
+                onClick={() => setTargetFolderId(NEW_FOLDER)}
+                onDoubleClick={onSaveTab}>
+          + New folder
+        </button>
+      </div>
+
+      <div className="mini__popup-footer">
+        {message ? <span className="mini__message">{message}</span> : <span className="mini__hint">{alreadySaved ? "Already saved in Tabme" : ""}</span>}
+        <button className="btn__setting primary mini__btn" disabled={!canSave} onClick={onSaveTab}>
+          Save to folder <span className="mini__enter">↵</span>
+        </button>
+      </div>
+    </div>
+  }
+
   return <div className={`mini mini--${MODE}`}>
     <div className="mini__header">
       <img src="icon_32.png" alt="" className="mini__logo"/>
@@ -209,7 +272,7 @@ function MiniApp() {
     <input className="mini__search"
            type="text"
            placeholder="Search bookmarks"
-           autoFocus={MODE === "popup"}
+           autoFocus={true}
            value={search}
            onChange={e => setSearch(e.target.value)}/>
 

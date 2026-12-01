@@ -5,6 +5,7 @@ import { Action, DispatchContext, IAppState } from "../state"
 import { createFolder, getCanDragChecker, showMessage } from "../helpers/actions"
 import { IFolder, IFolderItem } from "../helpers/types"
 import Tab = chrome.tabs.Tab
+import { Favicon } from "./Favicon"
 
 export function SidebarOpenTabs(props: {
   search: string;
@@ -109,7 +110,8 @@ export function SidebarOpenTabs(props: {
   }
 
   // const items = props.tabs.filter(filterNonImportant).map((t) => {
-  const items = filterTabsBySearch(props.appState.tabs, props.search).map(t => {
+  const tabs = props.appState.hidePinnedTabs ? props.appState.tabs.filter(t => !t.pinned) : props.appState.tabs
+  const items = filterTabsBySearch(tabs, props.search).map(t => {
     let titleHTML = removeUselessProductName(t.title) + (
       isTabSavedInBookmarks(t, props.appState.folders)
         ? " <b> [ ★ ]</b>"
@@ -145,7 +147,7 @@ export function SidebarOpenTabs(props: {
         className="inbox-item draggable-item"
         data-id={t.id}
       >
-        <img src={t.favIconUrl} alt=""/>
+        <Favicon src={t.favIconUrl}/>
         <div className="inbox-item__text">
           <div className="inbox-item__title"
                title={t.title}
@@ -160,7 +162,7 @@ export function SidebarOpenTabs(props: {
   })
 
   const SectionItem = <div
-    className="inbox-item draggable-item"
+    className="inbox-item inbox-item--section draggable-item"
     data-id={0}
   >
     <img src={SECTION_ICON_BASE64} alt=""/>

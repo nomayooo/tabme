@@ -49,13 +49,13 @@ export function TagsManager(props: {
       <h2>Tags</h2>
       {
         tags.length === 0
-          ? <p className="modal__tip">No tags yet. Add tags to a bookmark from its menu: "⋯" → "Edit tags".</p>
+          ? <p className="modal__tip">No tags yet. Add tags to a bookmark in its menu: click "⋯" and type in the Tags field.</p>
           : <>
             <p className="modal__tip">Tags are shared across all spaces. Click a tag to show only bookmarks with it.</p>
             <div className="tags-list">
               {tags.map(({ tag, count }) => (
                 <div key={tag} className="tags-list__row">
-                  <span className="folder-item__tag tags-list__tag" onClick={() => onFilter(tag)}>#{tag}</span>
+                  <span className="folder-item__tag tags-list__tag" onClick={() => onFilter(tag)}>{tag}</span>
                   <span className="tags-list__count">{count} {count === 1 ? "bookmark" : "bookmarks"}</span>
                   <button className="btn__setting btn__small" onClick={() => onRename(tag)}>Rename</button>
                   <button className="btn__setting btn__small" onClick={() => onDelete(tag, count)}>Delete</button>
