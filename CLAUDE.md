@@ -1,5 +1,11 @@
 # Notes for Claude
 
+## Branches and pull requests
+
+- Never push directly to `main`. Work on the feature branch and open a pull request into `main`,
+  so the user can review and merge it on GitHub (or update the already open PR of that branch).
+- Keep using the same branch for follow-up changes until the user asks for a new one.
+
 ## After finishing a feature
 
 When a feature is ready for testing, commit and push the branch, then always give the user
