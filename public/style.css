@@ -4235,22 +4235,30 @@ body.dark-theme {
     --group-background-color: rgba(0, 0, 0, 0.3);
 }
 
-.folder-item.group-hovered {
+/* the highlight covers the content of the rows, the "⋯" buttons stay outside of it */
+.folder-item.group-hovered .folder-item__inner,
+.folder-item.group-hovered:hover .folder-item__inner {
     background-color: var(--group-background-color);
+    border-radius: 0;
 }
 
-.folder-item.section.group-hovered {
+.folder-item.section.group-hovered .folder-item__inner {
     border-radius: 8px 8px 0 0;
 }
 
-.folder-item.group-hovered--last {
+.folder-item.group-hovered--last .folder-item__inner,
+.folder-item.group-hovered--last:hover .folder-item__inner {
     border-radius: 0 0 8px 8px;
 }
 
-.folder-item.section.group-hovered--last {
+.folder-item.section.group-hovered--last .folder-item__inner {
     border-radius: 8px;
 }
 
 .folder-item.section.group-hovered .folder-item__open-group {
     visibility: visible;
+}
+
+.folder-item.section .folder-item__inner {
+    padding-left: 10px;
 }
