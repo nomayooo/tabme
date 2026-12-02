@@ -19,14 +19,37 @@ function openTabmeDashboard() {
 }
 
 ////////////////////////////////////////////////////////
-// the toolbar icon (and Alt+T) opens Tabme in the browser side panel
-function enableSidePanelOnActionClick() {
-  chromeAny.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true })
-    .catch((e: any) => console.error("Could not configure side panel", e))
+// the toolbar icon (and Alt+T) opens or closes Tabme in the browser side panel
+// (the click is handled here, like the store version, instead of Chrome's openPanelOnActionClick setting,
+// which was not always applied)
+
+// windows with an open side panel: the side panel page connects with a port named "sidepanel:<windowId>"
+const windowsWithSidePanel = new Set<number>()
+
+chrome.runtime.onConnect.addListener(port => {
+  if (!port.name.startsWith("sidepanel:")) {
+    return
+  }
+  const windowId = parseInt(port.name.slice("sidepanel:".length), 10)
+  windowsWithSidePanel.add(windowId)
+  port.onDisconnect.addListener(() => windowsWithSidePanel.delete(windowId))
+})
+
+// must be called right away, while the click or keyboard shortcut counts as a user action
+function toggleSidePanel(windowId: number | undefined) {
+  if (windowId === undefined || !chromeAny.sidePanel) {
+    return
+  }
+  if (windowsWithSidePanel.has(windowId) && chromeAny.sidePanel.close) {
+    chromeAny.sidePanel.close({ windowId }).catch((e: any) => console.error("Could not close Tabme side panel", e))
+  } else {
+    chromeAny.sidePanel.open({ windowId }).catch((e: any) => console.error("Could not open Tabme side panel", e))
+  }
 }
 
-chrome.runtime.onInstalled.addListener(enableSidePanelOnActionClick)
-chrome.runtime.onStartup.addListener(enableSidePanelOnActionClick)
+// the click goes to action.onClicked only when Chrome doesn't open the panel by itself
+chromeAny.sidePanel?.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined)
+chromeAny.action?.onClicked.addListener((tab: chrome.tabs.Tab) => toggleSidePanel(tab.windowId))
 
 ////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json
@@ -37,12 +60,8 @@ chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Ta
     if (tab && tab.id !== undefined && isTabmeTab(tab)) {
       // the Tabme dashboard has its own Open tabs panel
       chrome.runtime.sendMessage({ type: "toggle-tabs-panel", tabId: tab.id }, () => void chrome.runtime.lastError)
-    } else if (chromeAny.sidePanel) {
-      // must be called right away, while the keyboard shortcut counts as a user action
-      const windowId = tab?.windowId
-      if (windowId !== undefined) {
-        chromeAny.sidePanel.open({ windowId }).catch((e: any) => console.error("Could not open Tabme side panel", e))
-      }
+    } else {
+      toggleSidePanel(tab?.windowId)
     }
   }
 })
