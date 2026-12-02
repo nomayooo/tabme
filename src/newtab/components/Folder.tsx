@@ -266,6 +266,7 @@ export function Folder(props: {
                 inEdit={item.id === props.appState.itemInEdit}
                 groupId={groupId}
                 groupHover={inHoveredGroup ? (groupIds[index + 1] === groupId ? "middle" : "last") : undefined}
+                groupLast={groupId !== undefined && groupIds[index + 1] !== groupId}
               />
             }
           )}

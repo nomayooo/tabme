@@ -4300,3 +4300,29 @@ body.dark-theme {
 .folder-item .btn__close-tab:hover svg {
     opacity: 1;
 }
+
+/* "Open as group" button: no box on hover or focus, only the icon changes color (like 1.61) */
+.folder-item__open-group:hover,
+.folder-item__open-group:focus,
+.folder-item__open-group:focus-visible {
+    background-color: transparent;
+    outline: none;
+    box-shadow: none;
+}
+
+/* padding inside the group block (like 1.61: 8px at the top, 6px at the bottom) and a gap around it */
+.folder-item.section .folder-item__inner {
+    padding-top: 9px;
+}
+
+.folder-item.group-last .folder-item__inner {
+    padding-bottom: 9px;
+}
+
+.folder-item.section:not(:first-child) {
+    margin-top: 6px;
+}
+
+.folder-item.group-last {
+    margin-bottom: 6px;
+}
