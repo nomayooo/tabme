@@ -2,8 +2,8 @@ import React, { useContext, useState } from "react"
 import { InlineInput } from "./InlineInput"
 import { IconMore } from "./Icons"
 import { IFolder } from "../helpers/types"
-import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, filterItemsBySearch, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
-import { Action, DispatchContext, IAppState, isFilteringActive } from "../state"
+import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
@@ -15,6 +15,7 @@ export function Folder(props: {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
   const [showSpaces, setShowSpaces] = useState<boolean>(false)
+  const [hoveredGroupId, setHoveredGroupId] = useState<number | undefined>(undefined)
 
   function closeMenu() {
     setShowMenu(false)
@@ -125,10 +126,7 @@ export function Folder(props: {
 
   const filtering = isFilteringActive(props.appState)
   // with "Show all bookmarks" the search only highlights matches
-  let folderItems = filterItemsBySearch(props.folder.items, props.appState.searchShowAll ? "" : props.appState.search)
-  if (props.appState.tagFilter) {
-    folderItems = folderItems.filter(i => i.tags?.includes(props.appState.tagFilter!))
-  }
+  let folderItems = getMatchingItems(props.folder, props.appState)
 
   // hide items of collapsed groups (except during search, so found items are visible)
   if (!filtering) {
@@ -140,6 +138,24 @@ export function Folder(props: {
       }
       return !groupCollapsed
     })
+  }
+
+  // which group every shown row belongs to (undefined for bookmarks outside groups)
+  const groupIds: (number | undefined)[] = []
+  let currentGroupId: number | undefined = undefined
+  folderItems.forEach(item => {
+    if (item.isSection) {
+      currentGroupId = item.id
+    }
+    groupIds.push(currentGroupId)
+  })
+
+  function onItemsMouseOver(e: React.MouseEvent) {
+    const row = (e.target as HTMLElement).closest(".folder-item") as HTMLElement | null
+    const id = row?.dataset.groupId ? parseInt(row.dataset.groupId, 10) : undefined
+    if (id !== hoveredGroupId) {
+      setHoveredGroupId(id)
+    }
   }
 
   const folderIsEmptyDuringSearch = filtering && folderItems.length === 0
@@ -232,18 +248,27 @@ export function Folder(props: {
           : null
       }
 
-      <div className="folder-items-box" data-folder-id={props.folder.id}>
+      <div className="folder-items-box"
+           data-folder-id={props.folder.id}
+           onMouseOver={onItemsMouseOver}
+           onMouseLeave={() => setHoveredGroupId(undefined)}>
         {
           collapsed ? null : folderItems.map(
-            (item) => (
-              <FolderItem
+            (item, index) => {
+              // the rows of a group (its title and bookmarks) are highlighted together on hover
+              const groupId = groupIds[index]
+              const inHoveredGroup = groupId !== undefined && groupId === hoveredGroupId
+              return <FolderItem
                 key={item.id}
                 item={item}
                 appState={props.appState}
                 folder={props.folder}
                 inEdit={item.id === props.appState.itemInEdit}
+                groupId={groupId}
+                groupHover={inHoveredGroup ? (groupIds[index + 1] === groupId ? "middle" : "last") : undefined}
+                groupLast={groupId !== undefined && groupIds[index + 1] !== groupId}
               />
-            )
+            }
           )}
       </div>
     </div>

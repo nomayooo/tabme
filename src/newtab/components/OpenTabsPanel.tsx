@@ -286,6 +286,14 @@ export function OpenTabsPanel(props: {
                onFavoriteDrop(e, f.id)
              }}
              onClick={e => onFavoriteClick(e, f)}
+             onMouseDown={e => e.button === 1 && e.preventDefault()}
+             onAuxClick={e => {
+               // middle click opens the favorite in a background tab
+               if (e.button === 1) {
+                 e.preventDefault()
+                 chrome.tabs.create({ url: f.url, active: false })
+               }
+             }}
              onContextMenu={e => openMenu(e, { kind: "favorite", favoriteId: f.id, x: 0, y: 0 })}>
           <Favicon src={f.favIconUrl}/>
           <span className="otp-fav__title">{f.title}</span>

@@ -4198,3 +4198,141 @@ body.grid-dragging .grid-column__resize {
 .folder-item .folder-item__menu:hover {
     background-color: var(--button-hover-background-color);
 }
+
+/* "Open as group" button, shown when hovering a group */
+.folder-item__open-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    margin: -4px 0 -4px auto;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--icon-color);
+    cursor: pointer;
+    visibility: hidden;
+}
+
+.folder-item.section:hover .folder-item__open-group {
+    visibility: visible;
+}
+
+.folder-item__open-group:hover {
+    background-color: var(--item-hover-background-color);
+    color: var(--accent-color);
+}
+
+/* hovering a group highlights the whole group (its title and bookmarks) as one block, like 1.61 */
+:root {
+    --group-background-color: rgba(255, 255, 255, 0.6);
+}
+
+body.dark-theme {
+    --group-background-color: rgba(0, 0, 0, 0.3);
+}
+
+/* the highlight covers the content of the rows, the "⋯" buttons stay outside of it */
+.folder-item.group-hovered .folder-item__inner,
+.folder-item.group-hovered:hover .folder-item__inner {
+    background-color: var(--group-background-color);
+    border-radius: 0;
+}
+
+.folder-item.section.group-hovered .folder-item__inner {
+    border-radius: 8px 8px 0 0;
+}
+
+.folder-item.group-hovered--last .folder-item__inner,
+.folder-item.group-hovered--last:hover .folder-item__inner {
+    border-radius: 0 0 8px 8px;
+}
+
+.folder-item.section.group-hovered--last .folder-item__inner {
+    border-radius: 8px;
+}
+
+.folder-item.section.group-hovered .folder-item__open-group {
+    visibility: visible;
+}
+
+.folder-item.section .folder-item__inner {
+    padding-left: 10px;
+}
+
+/* "⋯" button of a bookmark: 4px gap to the bookmark (and to the group highlight), like 1.61 */
+.folder-item .folder-item__menu {
+    margin-right: 4px;
+    box-shadow: none;
+    filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.2));
+}
+
+.folder-item .folder-item__menu .icon {
+    opacity: 0.7;
+}
+
+.folder-item .folder-item__menu:hover .icon {
+    opacity: 1;
+}
+
+/* close button of an open bookmark: a plain "×" like 1.61 (no circle) */
+.folder-item .btn__close-tab {
+    width: 24px;
+    min-width: 24px;
+    height: 30px;
+    margin: -5px 0 -5px 4px;
+    padding: 10px 7px;
+    border: none;
+    background: transparent;
+    color: var(--main-text-color);
+    cursor: pointer;
+}
+
+.folder-item .btn__close-tab svg {
+    display: block;
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.folder-item .btn__close-tab:hover svg {
+    opacity: 1;
+}
+
+/* "Open as group" button: no box on hover or focus, only the icon changes color (like 1.61) */
+.folder-item__open-group:hover,
+.folder-item__open-group:focus,
+.folder-item__open-group:focus-visible {
+    background-color: transparent;
+    outline: none;
+    box-shadow: none;
+}
+
+/* padding inside the group block (like 1.61: 8px at the top, 6px at the bottom) and a gap around it */
+.folder-item.section .folder-item__inner {
+    padding-top: 9px;
+}
+
+.folder-item.group-last .folder-item__inner {
+    padding-bottom: 9px;
+}
+
+.folder-item.section:not(:first-child) {
+    margin-top: 6px;
+}
+
+.folder-item.group-last {
+    margin-bottom: 6px;
+}
+
+/* side padding inside the group block */
+.folder-item[data-group-id] .folder-item__inner {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.folder-item.section .folder-item__inner {
+    padding-left: 14px;
+}

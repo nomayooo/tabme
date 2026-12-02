@@ -1,8 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
-import { blurSearch, filterItemsBySearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
+import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
 import {
-  Action, DEFAULT_COLUMN_SPAN, DispatchContext, estimateFolderHeight, executeCustomAction, getColumnSpan, getCurrentSpace, getSpaceFolders, IAppState,
+  Action, DEFAULT_COLUMN_SPAN, DispatchContext, estimateFolderHeight, executeCustomAction, folderMatchesFilter, getColumnSpan, getCurrentSpace, getSpaceFolders, IAppState,
   isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving
 } from "../state"
 import { runGridFolderDrag } from "../helpers/gridDragAndDrop"
@@ -435,12 +435,12 @@ export function Bookmarks(props: {
     themeIcon = <IconSun/>
   }
 
-  const folders = spaceFolders
+  // while searching (or filtering by tag) folders without matching bookmarks are hidden
+  const folders = spaceFolders.filter(f => folderMatchesFilter(f, props.appState))
   const allCollapsed = spaceFolders.length > 0 && spaceFolders.every(f => f.collapsed)
 
   const searchLC = props.appState.search.trim().toLowerCase()
-  const nothingFound = searchLC !== "" && !props.appState.searchShowAll
-    && !folders.some(f => filterItemsBySearch(f.items, searchLC).some(i => !i.isSection))
+  const nothingFound = searchLC !== "" && !props.appState.searchShowAll && folders.length === 0
 
   const newFolderBox = isFilteringActive(props.appState)
     ? null

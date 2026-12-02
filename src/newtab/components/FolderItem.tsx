@@ -1,10 +1,10 @@
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
-import { hlSearch, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
+import { hlSearch, isCustomActionItem, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { BookmarkMenu, SelectionMenu } from "./BookmarkMenu"
-import { IconMore } from "./Icons"
+import { IconMore, IconNewTab } from "./Icons"
 import { Favicon } from "./Favicon"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
@@ -13,6 +13,9 @@ export function FolderItem(props: {
   folder: IFolder;
   inEdit: boolean
   appState: IAppState
+  groupId?: number // id of the group (section) the row belongs to
+  groupHover?: "middle" | "last" // the group of this row is hovered
+  groupLast?: boolean // last row of a group (gets the bottom padding of the group block)
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
@@ -72,9 +75,9 @@ export function FolderItem(props: {
     openAllInNewTabs(getGroupItems(props.folder, props.item.id))
   }
 
-  function onOpenGroupAsTabGroup() {
+  function onOpenGroupAsTabGroup(inNewWindow = false) {
     setShowMenu(false)
-    openAsTabGroup(getGroupItems(props.folder, props.item.id), props.item.title, props.folder.color)
+    openAsTabGroup(getGroupItems(props.folder, props.item.id), props.item.title, props.folder.color, inNewWindow)
   }
 
   function onUngroup() {
@@ -97,6 +100,22 @@ export function FolderItem(props: {
       itemIds: [props.item.id, ...items.map(i => i.id)]
     })
     showMessageWithUndo("Group has been deleted", dispatch)
+  }
+
+  // middle click opens the bookmark in a background tab, like a link in the browser
+  function onMiddleMouseDown(e: React.MouseEvent) {
+    if (e.button === 1) {
+      e.preventDefault() // no autoscroll
+    }
+  }
+
+  function onMiddleClick(e: React.MouseEvent) {
+    if (e.button !== 1 || props.item.isSection || !props.item.url || isCustomActionItem(props.item)) {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    chrome.tabs.create({ url: props.item.url, active: false })
   }
 
   function onContextMenu(e: React.MouseEvent) {
@@ -127,7 +146,9 @@ export function FolderItem(props: {
       + (props.item.isSection ? "section " : "")
       + (props.appState.selectedItemIds.includes(props.item.id) ? "multi-selected " : "")
       + (props.appState.duplicateIds.includes(props.item.id) ? "duplicate " : "")
-    }>
+      + (props.groupHover ? "group-hovered group-hovered--" + props.groupHover + " " : "")
+      + (props.groupLast ? "group-last " : "")
+    } data-group-id={props.groupId}>
       {showMenu && !props.item.isSection && multiSelected ? (
         <SelectionMenu appState={props.appState} onClose={() => setShowMenu(false)}/>
       ) : null}
@@ -141,8 +162,10 @@ export function FolderItem(props: {
       {showMenu && props.item.isSection ? (
         <DropdownMenu onClose={() => setShowMenu(false)} className={"dropdown-menu--folder-section"}>
           <button className="dropdown-menu__button" onClick={() => onToggleGroupCollapsed()}>{props.item.collapsed ? "Expand" : "Collapse"}</button>
-          <button className="dropdown-menu__button" onClick={onOpenGroup}>Open All Tabs</button>
-          <button className="dropdown-menu__button" onClick={onOpenGroupAsTabGroup}>Open as Tab Group</button>
+          <div className="dropdown-menu__caption">Open</div>
+          <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onOpenGroupAsTabGroup()}>in group</button>
+          <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => onOpenGroupAsTabGroup(true)}>in group in new window</button>
+          <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={onOpenGroup}>ungrouped</button>
           <button className="dropdown-menu__button" onClick={onRenameItem}>Rename</button>
           <button className="dropdown-menu__button" onClick={onUngroup}>Ungroup (keep bookmarks)</button>
           <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDeleteGroupWithItems}>Delete group</button>
@@ -156,6 +179,8 @@ export function FolderItem(props: {
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
            title={props.appState.showUrlTooltips && !props.item.isSection ? `${props.item.title}\n${props.item.url}` : undefined}
+           onMouseDown={onMiddleMouseDown}
+           onAuxClick={onMiddleClick}
            onContextMenu={onContextMenu}>
         {props.item.isSection ? null : <Favicon src={props.item.favIconUrl}/>}
         {
@@ -173,6 +198,16 @@ export function FolderItem(props: {
                        saveTitle={trySaveTitle}
         />
         {
+          props.item.isSection && !props.inEdit
+            ? <button className="folder-item__open-group stop-dad-propagation"
+                      title="Open as group"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onOpenGroupAsTabGroup()
+                      }}><IconNewTab size={18}/></button>
+            : null
+        }
+        {
           !props.inEdit && props.item.tags && props.item.tags.length > 0
             ? <span className="folder-item__tags">
               {props.item.tags.map(tag => <span key={tag}
@@ -184,9 +219,13 @@ export function FolderItem(props: {
         }
         {
           folderItemOpened ? <button className="btn__close-tab stop-dad-propagation"
-                                     title="Close the Tab"
+                                     title="Close tab"
                                      onClick={onCloseTab}
-          ><span>✕</span></button> : null
+          >
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+              <path d="M1 1l8 8M9 1L1 9"/>
+            </svg>
+          </button> : null
         }
       </div>
     </div>
