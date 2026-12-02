@@ -4336,3 +4336,17 @@ body.dark-theme {
 .folder-item.section .folder-item__inner {
     padding-left: 14px;
 }
+
+/* a click on the folder header collapses or expands the folder (no collapse arrow, no rename on click) */
+.folder h2.draggable-folder {
+    cursor: pointer;
+}
+
+.folder .folder-title__text:hover {
+    text-decoration: none;
+    opacity: 1;
+}
+
+.folder .folder-title__collapse {
+    display: none;
+}

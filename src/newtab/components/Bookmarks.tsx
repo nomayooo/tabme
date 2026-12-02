@@ -152,7 +152,7 @@ export function Bookmarks(props: {
       // folders are dragged by their title within the Grid
       const target = mouseDownEvent.target as HTMLElement
       const folderHeader = target.closest(".draggable-folder") as HTMLElement | null
-      const onHeaderControl = !!target.closest(".folder-title__button, .folder-title__collapse, input, .dropdown-menu")
+      const onHeaderControl = !!target.closest(".folder-title__button, input, .dropdown-menu")
       if (folderHeader && !onHeaderControl && mouseDownEvent.button === 0) {
         if (!canDrag()) {
           setMouseDownEvent(undefined)
