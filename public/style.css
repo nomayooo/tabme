@@ -4326,3 +4326,13 @@ body.dark-theme {
 .folder-item.group-last {
     margin-bottom: 6px;
 }
+
+/* side padding inside the group block */
+.folder-item[data-group-id] .folder-item__inner {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.folder-item.section .folder-item__inner {
+    padding-left: 14px;
+}
