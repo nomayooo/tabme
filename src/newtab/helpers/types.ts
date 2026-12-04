@@ -12,6 +12,8 @@ export interface ISection {
   id: number
   title: string
   color?: string
+  // width in folder columns; small sections are shown next to each other. undefined: the full width of the board
+  columns?: number
 }
 
 // position of a folder in the Grid: folders are in columns, columns are in rows

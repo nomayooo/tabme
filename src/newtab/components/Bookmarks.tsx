@@ -524,15 +524,19 @@ export function Bookmarks(props: {
     return best
   }
 
-  function renderRow(row: number, boxCol: number | undefined, box: React.ReactNode) {
+  // minColumns: a section with a width shows its empty columns too (they are drop targets)
+  function renderRow(row: number, boxCol: number | undefined, box: React.ReactNode, minColumns = 1) {
     const cols = rowsMap.get(row)
     const colIds = cols ? Array.from(cols.keys()).sort((a, b) => a - b) : []
+    const extraCol = row === lastRow && unplaced.length > 0 ? (colIds[colIds.length - 1] ?? -1) + 1 : undefined
+    const count = Math.max(minColumns, colIds.length + (extraCol !== undefined ? 1 : 0))
+    const emptyCols = Array.from({ length: Math.max(0, count - colIds.length - (extraCol !== undefined ? 1 : 0)) },
+      (_v, i) => colIds.length + (extraCol !== undefined ? 1 : 0) + i)
     return <div className="grid-row" key={row} data-row={row}>
       <div className="grid-gutter" data-row={row} data-col={0}/>
-      {colIds.length === 0
-        ? renderColumn(row, 0, [], box)
-        : colIds.map(col => renderColumn(row, col, cols!.get(col)!, col === boxCol ? box : undefined))}
-      {row === lastRow && unplaced.length > 0 ? renderColumn(row, (colIds[colIds.length - 1] ?? 0) + 1, unplaced) : null}
+      {colIds.map(col => renderColumn(row, col, cols!.get(col)!, col === boxCol ? box : undefined))}
+      {extraCol !== undefined ? renderColumn(row, extraCol, unplaced) : null}
+      {emptyCols.map(col => renderColumn(row, col, [], col === boxCol ? box : undefined))}
     </div>
   }
 
@@ -546,7 +550,10 @@ export function Bookmarks(props: {
         return null // while searching, sections without results are hidden
       }
       const showBox = row === creatingFolderRowShown || isEmpty
-      return <div className="grid-section"
+      // the box is in the first empty column of a section with a width, otherwise in its shortest column
+      const usedCols = rowsMap.get(row)?.size ?? 0
+      const boxCol = section?.columns !== undefined && usedCols < section.columns ? usedCols : getShortestColumn(row)
+      return <div className={"grid-section" + (section?.columns === undefined ? " grid-section--full" : "")}
                   key={section?.id ?? `row-${row}`}
                   data-section-id={section?.id}
                   style={{ background: getSectionBackground(section?.color) }}>
@@ -558,7 +565,7 @@ export function Bookmarks(props: {
                            inEdit={props.appState.itemInEdit === section.id}
                            onAddFolder={() => onStartCreatingFolder(row)}/>
           : null}
-        {renderRow(row, showBox ? getShortestColumn(row) : undefined, showBox ? newFolderBox(row) : null)}
+        {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section?.columns ?? 1)}
       </div>
     })
   }

@@ -4493,3 +4493,80 @@ body.dark-theme .grid-section__btn:hover {
 body.grid-dragging .grid-add-section {
     display: none;
 }
+
+/* small sections (with a width in folder columns) are next to each other, full width sections take a whole line */
+.grid.grid--sections {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.grid.grid--sections .grid-section {
+    margin: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.grid.grid--sections .grid-section--full,
+.grid.grid--sections .grid-new-row,
+.grid.grid--sections .grid-add-section {
+    flex-basis: 100%;
+}
+
+.grid.grid--sections .grid-add-section {
+    flex-basis: auto;
+    margin-right: 100%; /* always on its own line */
+}
+
+.grid.grid--sections .grid-new-row {
+    margin: 0;
+}
+
+/* a small section keeps its columns on one line */
+.grid.grid--sections .grid-section:not(.grid-section--full) .grid-row {
+    flex-wrap: nowrap;
+}
+
+/* section width in the section menu */
+.section-width {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px 2px;
+}
+
+.section-width__label {
+    margin-right: 4px;
+    color: var(--muted-text-color);
+    font-size: 13px;
+}
+
+.section-width__btn {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--button-border-color);
+    border-radius: 6px;
+    background: var(--button-background-color);
+    color: var(--main-text-color);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.section-width__btn:hover {
+    background: var(--button-hover-background-color);
+}
+
+.section-width__btn--active,
+.section-width__btn--active:hover {
+    border-color: var(--accent-color);
+    background: var(--accent-soft-color);
+    color: var(--accent-text-color);
+    font-weight: 700;
+}
+
+.grid-add-section {
+    white-space: nowrap;
+}

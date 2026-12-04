@@ -628,8 +628,15 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         spaceId
       }
       if (action.row !== undefined) {
-        // a folder created in a section goes to the shortest column of its row
-        newFolder.grid = { row: action.row, col: getShortestColumn(state.folders, spaceId, action.row) }
+        // a folder created in a section goes to its first empty column (a section with a width has empty columns
+        // until it's filled), otherwise to the shortest column
+        const sectionColumns = state.spaces.find(s => s.id === spaceId)?.sections?.[action.row]?.columns
+        const usedCols = state.folders.filter(f => f.spaceId === spaceId && f.grid?.row === action.row).map(f => f.grid!.col)
+        const colsCount = usedCols.length > 0 ? Math.max(...usedCols) + 1 : 0
+        const col = sectionColumns !== undefined && colsCount < sectionColumns
+          ? colsCount
+          : getShortestColumn(state.folders, spaceId, action.row)
+        newFolder.grid = { row: action.row, col }
       }
       return {
         ...state,
@@ -1138,7 +1145,7 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         sections = Array.from({ length: rowsCount }, (_v, i) => ({ id: genUniqId(), title: `Section ${i + 1}` }))
       }
       const color = SECTION_COLORS[sections.length % SECTION_COLORS.length]
-      const newSection: ISection = { id: action.sectionId, title: "New section", color }
+      const newSection: ISection = { id: action.sectionId, title: "New section", color, columns: DEFAULT_SECTION_COLUMNS }
       return {
         ...state,
         spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections: [...sections!, newSection] } : s)
@@ -1313,7 +1320,8 @@ function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): {
       const newSections = rows.map((row, i) => sections[row] ?? {
         id: genUniqId(),
         title: "New section",
-        color: SECTION_COLORS[i % SECTION_COLORS.length]
+        color: SECTION_COLORS[i % SECTION_COLORS.length],
+        columns: DEFAULT_SECTION_COLUMNS
       })
       changed = { ...changed, sections: newSections }
     }
@@ -1338,6 +1346,10 @@ function getShortestColumn(folders: IFolder[], spaceId: number, row: number): nu
   })
   return best
 }
+
+// width of a new section in folder columns
+export const DEFAULT_SECTION_COLUMNS = 2
+export const MAX_SECTION_COLUMNS = 6
 
 // background colors of sections (shown with transparency, so they work in light and dark themes)
 export const SECTION_COLORS = [

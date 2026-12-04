@@ -1,6 +1,6 @@
 import React, { useContext, useState } from "react"
 import { ISection } from "../helpers/types"
-import { Action, DispatchContext, SECTION_COLORS } from "../state"
+import { Action, DispatchContext, MAX_SECTION_COLUMNS, SECTION_COLORS } from "../state"
 import { showMessageWithUndo } from "../helpers/actions"
 import { DropdownMenu } from "./DropdownMenu"
 import { InlineInput } from "./InlineInput"
@@ -94,13 +94,26 @@ export function SectionHeader(props: {
                    onChange={e => update({ color: e.target.value })}/>
           </label>
         </div>
+        <div className="section-width" role="group" aria-label="Section width">
+          <span className="section-width__label">Width</span>
+          {Array.from({ length: MAX_SECTION_COLUMNS }, (_v, i) => i + 1).map(n => (
+            <button key={n}
+                    className={"section-width__btn" + (props.section.columns === n ? " section-width__btn--active" : "")}
+                    title={`${n} folder ${n === 1 ? "column" : "columns"}`}
+                    onClick={() => update({ columns: n })}>{n}</button>
+          ))}
+          <button className={"section-width__btn section-width__btn--full" + (props.section.columns === undefined ? " section-width__btn--active" : "")}
+                  title="The full width of the board"
+                  onClick={() => update({ columns: undefined })}>Full</button>
+        </div>
+        <div className="dropdown-menu__separator"/>
         <button className="dropdown-menu__button" onClick={() => {
           setShowMenu(false)
           props.onAddFolder()
         }}>+ New folder</button>
         <button className="dropdown-menu__button" onClick={onRename}>Rename</button>
-        {props.row > 0 ? <button className="dropdown-menu__button" onClick={() => onMove(-1)}>Move up</button> : null}
-        {props.row < props.sectionsCount - 1 ? <button className="dropdown-menu__button" onClick={() => onMove(1)}>Move down</button> : null}
+        {props.row > 0 ? <button className="dropdown-menu__button" onClick={() => onMove(-1)}>Move earlier</button> : null}
+        {props.row < props.sectionsCount - 1 ? <button className="dropdown-menu__button" onClick={() => onMove(1)}>Move later</button> : null}
         <div className="dropdown-menu__separator"/>
         <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete section</button>
       </DropdownMenu>
