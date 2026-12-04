@@ -39,9 +39,9 @@ export function getCanDragChecker(search: string, dispatch: ActionDispatcher): (
   }
 }
 
-export function createFolder(dispatch: ActionDispatcher, title?:string, successMessage?:string): number {
+export function createFolder(dispatch: ActionDispatcher, title?: string, successMessage?: string, row?: number): number {
   const newFolderId = genUniqId()
-  dispatch({ type: Action.CreateFolder, newFolderId, title })
+  dispatch({ type: Action.CreateFolder, newFolderId, title, row })
   showMessage(successMessage || "Folder has been created", dispatch)
   return newFolderId
 }

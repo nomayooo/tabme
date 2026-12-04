@@ -1,4 +1,4 @@
-import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISpace, IStickyNote } from "./helpers/types"
+import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISection, ISpace, IStickyNote } from "./helpers/types"
 import { TabGroupInfo } from "./helpers/tabs"
 import { applyTheme, filterItemsBySearch, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
@@ -222,6 +222,10 @@ export enum Action {
   EnsureGrid = "ensure-grid",
   MoveFolderInGrid = "move-folder-in-grid",
   SetColumnSpan = "set-column-span",
+  AddSection = "add-section",
+  UpdateSection = "update-section",
+  DeleteSection = "delete-section",
+  MoveSection = "move-section",
 }
 
 export type FoldersAction =
@@ -245,7 +249,7 @@ export type FoldersAction =
   | { type: Action.Reset }
   | { type: Action.ToggleDarkMode }
   | { type: Action.UpdateShowNotUsedItems; value: boolean }
-  | { type: Action.CreateFolder; newFolderId?: number, title?: string, items?: IFolderItem[], color?: string, spaceId?: number }
+  | { type: Action.CreateFolder; newFolderId?: number, title?: string, items?: IFolderItem[], color?: string, spaceId?: number, row?: number }
   | { type: Action.DeleteFolder; folderId: number }
   | { type: Action.MoveFolder; folderId: number; insertBeforeFolderId: number }
   | { type: Action.UpdateFolderTitle; folderId: number; title: string }
@@ -298,7 +302,11 @@ export type FoldersAction =
   | { type: Action.UngroupSection; sectionId: number }
   | { type: Action.EnsureGrid; spaceId: number; capacity: number }
   | { type: Action.MoveFolderInGrid; folderId: number; target: GridDropTarget }
-  | { type: Action.SetColumnSpan; spaceId: number; row: number; col: number; span: number };
+  | { type: Action.SetColumnSpan; spaceId: number; row: number; col: number; span: number }
+  | { type: Action.AddSection; spaceId: number; sectionId: number }
+  | { type: Action.UpdateSection; spaceId: number; row: number; changes: Partial<Omit<ISection, "id">> }
+  | { type: Action.DeleteSection; spaceId: number; row: number }
+  | { type: Action.MoveSection; spaceId: number; row: number; direction: -1 | 1 };
 
 export type GridDropTarget =
   | { kind: "before-folder"; folderId: number }
@@ -611,18 +619,21 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
     }
 
     case Action.CreateFolder: {
+      const spaceId = action.spaceId ?? state.currentSpaceId
+      const newFolder: IFolder = {
+        id: action.newFolderId ?? genUniqId(),
+        title: action.title ?? "New folder",
+        items: action.items ?? [],
+        color: action.color ?? getRandomHEXColor(),
+        spaceId
+      }
+      if (action.row !== undefined) {
+        // a folder created in a section goes to the shortest column of its row
+        newFolder.grid = { row: action.row, col: getShortestColumn(state.folders, spaceId, action.row) }
+      }
       return {
         ...state,
-        folders: [
-          ...state.folders,
-          {
-            id: action.newFolderId ?? genUniqId(),
-            title: action.title ?? "New folder",
-            items: action.items ?? [],
-            color: action.color ?? getRandomHEXColor(),
-            spaceId: action.spaceId ?? state.currentSpaceId
-          }
-        ]
+        folders: [...state.folders, newFolder]
       }
     }
 
@@ -1105,11 +1116,101 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         moved = { ...folder, grid: { row: target.row, col: target.col } }
         folders = [...folders, moved]
       } else {
+        // a new row (with sections: a new section after the last one)
         const rows = folders.filter(f => f.spaceId === spaceId && f.grid).map(f => f.grid!.row)
-        moved = { ...folder, grid: { row: rows.length > 0 ? Math.max(...rows) + 1 : 0, col: 0 } }
+        const sectionsCount = state.spaces.find(s => s.id === spaceId)?.sections?.length ?? 0
+        moved = { ...folder, grid: { row: Math.max(rows.length > 0 ? Math.max(...rows) + 1 : 0, sectionsCount), col: 0 } }
         folders = [...folders, moved]
       }
       return { ...state, ...normalizeGrid(folders, spaces, spaceId) }
+    }
+
+    case Action.AddSection: {
+      const space = state.spaces.find(s => s.id === action.spaceId)
+      if (!space) {
+        return state
+      }
+      // the first section: the existing rows of the Grid become sections
+      let sections = space.sections
+      if (!sections) {
+        const rows = state.folders.filter(f => f.spaceId === space.id && f.grid).map(f => f.grid!.row)
+        const rowsCount = rows.length > 0 ? Math.max(...rows) + 1 : 0
+        sections = Array.from({ length: rowsCount }, (_v, i) => ({ id: genUniqId(), title: `Section ${i + 1}` }))
+      }
+      const color = SECTION_COLORS[sections.length % SECTION_COLORS.length]
+      const newSection: ISection = { id: action.sectionId, title: "New section", color }
+      return {
+        ...state,
+        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections: [...sections!, newSection] } : s)
+      }
+    }
+
+    case Action.UpdateSection: {
+      return {
+        ...state,
+        spaces: state.spaces.map(s => s.id === action.spaceId && s.sections
+          ? { ...s, sections: s.sections.map((section, i) => i === action.row ? { ...section, ...action.changes } : section) }
+          : s)
+      }
+    }
+
+    case Action.DeleteSection: {
+      const space = state.spaces.find(s => s.id === action.spaceId)
+      if (!space?.sections) {
+        return state
+      }
+      const row = action.row
+      if (space.sections.length <= 1) {
+        // the last section: the board is shown without sections again, the folders stay
+        return { ...state, spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections: undefined } : s) }
+      }
+      // the folders of the deleted section are moved to the section above (or below for the first one)
+      const target = row > 0 ? row - 1 : row + 1
+      const targetCols = state.folders.filter(f => f.spaceId === space.id && f.grid?.row === target).map(f => f.grid!.col)
+      const colOffset = targetCols.length > 0 ? Math.max(...targetCols) + 1 : 0
+      const moveRow = (r: number, c: number): [number, number] => {
+        const [nr, nc] = r === row ? [target, c + colOffset] : [r, c]
+        return [nr > row ? nr - 1 : nr, nc]
+      }
+      const folders = state.folders.map(f => {
+        if (f.spaceId !== space.id || !f.grid) {
+          return f
+        }
+        const [r, c] = moveRow(f.grid.row, f.grid.col)
+        return { ...f, grid: { row: r, col: c } }
+      })
+      const columnSpans: { [key: string]: number } = {}
+      Object.keys(space.columnSpans ?? {}).forEach(key => {
+        const [r, c] = key.split(":").map(Number)
+        const [nr, nc] = moveRow(r, c)
+        columnSpans[`${nr}:${nc}`] = space.columnSpans![key]
+      })
+      const spaces = state.spaces.map(s => s.id === space.id
+        ? { ...s, columnSpans, sections: space.sections!.filter((_s, i) => i !== row) }
+        : s)
+      return { ...state, ...normalizeGrid(folders, spaces, space.id) }
+    }
+
+    case Action.MoveSection: {
+      const space = state.spaces.find(s => s.id === action.spaceId)
+      const other = action.row + action.direction
+      if (!space?.sections || other < 0 || other >= space.sections.length) {
+        return state
+      }
+      const swap = (r: number) => r === action.row ? other : r === other ? action.row : r
+      const sections = [...space.sections]
+      sections[action.row] = space.sections[other]
+      sections[other] = space.sections[action.row]
+      const columnSpans: { [key: string]: number } = {}
+      Object.keys(space.columnSpans ?? {}).forEach(key => {
+        const [r, c] = key.split(":").map(Number)
+        columnSpans[`${swap(r)}:${c}`] = space.columnSpans![key]
+      })
+      return {
+        ...state,
+        folders: state.folders.map(f => f.spaceId === space.id && f.grid ? { ...f, grid: { row: swap(f.grid.row), col: f.grid.col } } : f),
+        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections, columnSpans } : s)
+      }
     }
 
     case Action.SetColumnSpan: {
@@ -1173,9 +1274,14 @@ export function estimateFolderHeight(folder: IFolder): number {
 }
 
 // Removes empty rows and columns of the Grid of a space, so rows and columns are numbered 0, 1, 2…
+// Rows of sections are kept even when they are empty (a section is removed only by deleting it).
 function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): { folders: IFolder[], spaces: ISpace[] } {
+  const space = spaces.find(s => s.id === spaceId)
+  const sections = space?.sections
   const inSpace = folders.filter(f => f.spaceId === spaceId && f.grid)
-  const rows = Array.from(new Set(inSpace.map(f => f.grid!.row))).sort((a, b) => a - b)
+  const usedRows = new Set(inSpace.map(f => f.grid!.row))
+  sections?.forEach((_s, i) => usedRows.add(i))
+  const rows = Array.from(usedRows).sort((a, b) => a - b)
   const mapping = new Map<string, string>() // "row:col" -> new "row:col"
   rows.forEach((row, newRow) => {
     const cols = Array.from(new Set(inSpace.filter(f => f.grid!.row === row).map(f => f.grid!.col))).sort((a, b) => a - b)
@@ -1189,19 +1295,60 @@ function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): {
     return row === f.grid.row && col === f.grid.col ? f : { ...f, grid: { row, col } }
   })
   const newSpaces = spaces.map(s => {
-    if (s.id !== spaceId || !s.columnSpans) {
+    if (s.id !== spaceId) {
       return s
     }
-    const columnSpans: { [key: string]: number } = {}
-    Object.keys(s.columnSpans).forEach(key => {
-      if (mapping.has(key)) {
-        columnSpans[mapping.get(key)!] = s.columnSpans![key]
-      }
-    })
-    return { ...s, columnSpans }
+    let changed: ISpace = s
+    if (s.columnSpans) {
+      const columnSpans: { [key: string]: number } = {}
+      Object.keys(s.columnSpans).forEach(key => {
+        if (mapping.has(key)) {
+          columnSpans[mapping.get(key)!] = s.columnSpans![key]
+        }
+      })
+      changed = { ...changed, columnSpans }
+    }
+    if (sections) {
+      // a row of folders without a section (e.g. dropped into "new row") gets a new section
+      const newSections = rows.map((row, i) => sections[row] ?? {
+        id: genUniqId(),
+        title: "New section",
+        color: SECTION_COLORS[i % SECTION_COLORS.length]
+      })
+      changed = { ...changed, sections: newSections }
+    }
+    return changed
   })
   return { folders: newFolders, spaces: newSpaces }
 }
+
+// column of the row with the least content (0 for an empty row): where a new folder is added
+function getShortestColumn(folders: IFolder[], spaceId: number, row: number): number {
+  const heights = new Map<number, number>()
+  folders.filter(f => f.spaceId === spaceId && f.grid?.row === row).forEach(f => {
+    heights.set(f.grid!.col, (heights.get(f.grid!.col) ?? 0) + estimateFolderHeight(f))
+  })
+  let best = 0
+  let bestHeight = Infinity
+  heights.forEach((h, col) => {
+    if (h < bestHeight) {
+      bestHeight = h
+      best = col
+    }
+  })
+  return best
+}
+
+// background colors of sections (shown with transparency, so they work in light and dark themes)
+export const SECTION_COLORS = [
+  "#a9d4f8", // blue
+  "#9be6a4", // green
+  "#cfb2f7", // purple
+  "#fde57a", // yellow
+  "#fbb453", // orange
+  "#f5737f", // red
+  "#7fe3d4" // teal
+]
 
 // Inserts items before the given item (or at the end). Groups are never inserted into the middle of
 // another group: in that case they go after that group.

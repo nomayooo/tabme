@@ -171,3 +171,10 @@ export const IconClose = (p: IconProps) => <Svg {...p}>
 export const IconCheck = (p: IconProps) => <Svg {...p}>
   <path d="M5 12.5l4.5 4.5L19 7.5"/>
 </Svg>
+
+export const IconSection = (p: IconProps) => <Svg {...p}>
+  <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/>
+  <path d="M3.5 9h17"/>
+  <rect x="6.5" y="11.5" width="4.5" height="5" rx="1"/>
+  <rect x="13" y="11.5" width="4.5" height="5" rx="1"/>
+</Svg>
