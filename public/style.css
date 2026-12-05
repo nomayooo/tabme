@@ -4610,45 +4610,34 @@ body.grid-dragging * {
 
 .grid-section__resize {
     position: absolute;
-    right: 2px;
-    bottom: 2px;
+    right: 3px;
+    bottom: 3px;
     z-index: 4;
-    width: 18px;
-    height: 18px;
-    border-radius: 0 0 14px 0;
+    width: 16px;
+    height: 16px;
     cursor: nwse-resize;
     opacity: 0;
     transition: opacity 0.15s;
+    background-color: var(--muted-text-color);
+    /* three diagonal lines of a resize grip */
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M14 4 4 14M14 8.5 8.5 14M14 13 13 14' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M14 4 4 14M14 8.5 8.5 14M14 13 13 14' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* two short diagonal lines */
-.grid-section__resize::before,
+/* a bigger area to grab than the icon */
 .grid-section__resize::after {
     content: "";
     position: absolute;
-    right: 4px;
-    bottom: 4px;
-    height: 1.5px;
-    border-radius: 1px;
-    background-color: var(--muted-text-color);
-    transform-origin: right center;
-    transform: rotate(-45deg);
-}
-
-.grid-section__resize::before {
-    width: 12px;
-}
-
-.grid-section__resize::after {
-    width: 6px;
-    right: 4px;
-    bottom: 8px;
-    transform: translate(0, 0) rotate(-45deg);
+    inset: -6px;
 }
 
 .grid-section:hover > .grid-section__resize,
 .grid-section--resizing > .grid-section__resize {
-    opacity: 0.8;
+    opacity: 0.7;
+}
+
+.grid-section__resize:hover {
+    opacity: 1 !important;
 }
 
 body.grid-dragging .grid-section__resize {
@@ -4681,4 +4670,10 @@ body.section-resizing,
 body.section-resizing * {
     cursor: nwse-resize !important;
     user-select: none;
+}
+
+/* the folders of a section start at the same place as the section title (the row goes under the section's padding,
+   its first gutter and the folders' own left margin) */
+.grid.grid--sections .grid-section > .grid-row {
+    margin-left: -40px;
 }

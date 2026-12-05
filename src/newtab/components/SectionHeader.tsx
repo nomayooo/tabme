@@ -201,10 +201,13 @@ export function SectionResizeHandle(props: { section: ISection, spaceId: number,
     const boardWidth = gridEl.getBoundingClientRect().width
     const columns = Array.from(sectionEl.querySelectorAll(".grid-row > .grid-column")) as HTMLElement[]
     const usedColumns = columns.filter(c => c.querySelector(".folder:not(.folder--new)")).length
-    // the width of the section with n columns: its padding, gutters and columns (new columns have the default width)
-    const pad = firstGutter.getBoundingClientRect().left - rect.left
+    // the width of the section with n columns: from its left edge to its first gutter (negative: the row starts left of
+    // the section, see style.css), its gutters and columns (new columns have the default width), its right padding
+    const startOffset = firstGutter.getBoundingClientRect().left - rect.left
+    const style = getComputedStyle(sectionEl)
+    const endPad = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth)
     const widthFor = (n: number) => {
-      let width = 2 * pad + GUTTER_WIDTH
+      let width = startOffset + GUTTER_WIDTH + endPad
       for (let i = 0; i < n; i++) {
         width += (columns[i]?.getBoundingClientRect().width ?? NEW_COLUMN_WIDTH) + GUTTER_WIDTH
       }
