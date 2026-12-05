@@ -4677,3 +4677,15 @@ body.section-resizing * {
 .grid.grid--sections .grid-section > .grid-row {
     margin-left: -40px;
 }
+
+/* where a dragged folder would land: a dashed outline of the folder's size */
+.grid-drop-outline {
+    position: fixed;
+    z-index: 50;
+    display: none;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent-color);
+    border-radius: 12px;
+    background-color: rgba(37, 99, 235, 0.06);
+    pointer-events: none;
+}

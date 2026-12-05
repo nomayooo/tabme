@@ -22,6 +22,12 @@ export function runGridFolderDrag(
   let indicator: HTMLElement | undefined
   let target: GridDropTarget | undefined
   let highlighted: HTMLElement | undefined
+  // where the folder would land: a dashed outline of the size of the folder, in a gap opened for it
+  let outline: HTMLElement | undefined
+  let gapEl: HTMLElement | undefined
+  let gapProp: "marginTop" = "marginTop"
+  const folderHeader = folderEl.querySelector("h2") as HTMLElement
+  const outlineHeight = Math.max(56, Math.min(folderEl.getBoundingClientRect().height - 16, 200))
   let scrollDirection = 0
   let frame = 0
 
@@ -44,6 +50,9 @@ export function runGridFolderDrag(
     indicator = document.createElement("div")
     indicator.className = "grid-drop-indicator"
     document.body.append(indicator)
+    outline = document.createElement("div")
+    outline.className = "grid-drop-outline"
+    document.body.append(outline)
     folderEl.classList.add("grid-drag-source")
     document.body.classList.add("dragging", "grid-dragging")
     frame = requestAnimationFrame(scrollLoop)
@@ -61,8 +70,34 @@ export function runGridFolderDrag(
     Object.assign(indicator!.style, { display: "block", left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
   }
 
+  const setGap = (el: HTMLElement | undefined, prop: "marginTop") => {
+    if (gapEl === el && gapProp === prop) {
+      return
+    }
+    if (gapEl) {
+      gapEl.style[gapProp] = ""
+    }
+    gapEl = el
+    gapProp = prop
+    if (el) {
+      const base = parseFloat(getComputedStyle(el)[prop]) || 0
+      el.style[prop] = `${base + outlineHeight + 16}px`
+    }
+  }
+
+  // the outline as wide as a folder header of the column (or the dragged one), at the top of the gap
+  const showOutline = (column: HTMLElement, top: number) => {
+    const header = (column.querySelector(":scope > .folder:not(.grid-drag-source):not(.folder--new) h2") as HTMLElement | null) ?? folderHeader
+    const columnRect = column.getBoundingClientRect()
+    const headerRect = header.getBoundingClientRect()
+    const width = Math.min(headerRect.width + 16, columnRect.width - 16)
+    const left = header.closest(".grid-column") === column ? headerRect.left - 8 : columnRect.left + (columnRect.width - width) / 2
+    Object.assign(outline!.style, { display: "block", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${outlineHeight}px` })
+  }
+
   const findTarget = (x: number, y: number): GridDropTarget | undefined => {
     indicator!.style.display = "none"
+    outline!.style.display = "none"
     setHighlight(undefined)
 
     const spaceTabs = Array.from(document.querySelectorAll(".btn__space[data-space-id]")) as HTMLElement[]
@@ -70,6 +105,7 @@ export function runGridFolderDrag(
       const r = tab.getBoundingClientRect()
       if (x >= r.left && x <= r.right && y >= r.top - 6 && y <= r.bottom + 6) {
         setHighlight(tab)
+        setGap(undefined, "marginTop")
         return { kind: "space", spaceId: parseInt(tab.dataset.spaceId!, 10) }
       }
     }
@@ -79,6 +115,7 @@ export function runGridFolderDrag(
       const r = newRow.getBoundingClientRect()
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
         setHighlight(newRow)
+        setGap(undefined, "marginTop")
         return { kind: "new-row" }
       }
     }
@@ -87,6 +124,7 @@ export function runGridFolderDrag(
     for (const gutter of gutters) {
       const r = gutter.getBoundingClientRect()
       if (x >= r.left - GUTTER_HIT_PADDING && x <= r.right + GUTTER_HIT_PADDING && y >= r.top && y <= r.bottom) {
+        setGap(undefined, "marginTop")
         showLine(r.left + r.width / 2 - 2, r.top + 10, 4, Math.max(40, r.height - 20))
         return { kind: "new-column", row: parseInt(gutter.dataset.row!, 10), col: parseInt(gutter.dataset.col!, 10) }
       }
@@ -101,20 +139,40 @@ export function runGridFolderDrag(
       }
       const folders = (Array.from(column.querySelectorAll(":scope > .folder")) as HTMLElement[])
         .filter(f => f !== folderEl && !f.classList.contains("folder--new"))
+      // the gap pushes the folder down, so compare with where it is without the gap
+      const gapShift = (f: HTMLElement) => f === gapEl ? outlineHeight + 16 : 0
       const before = folders.find(f => {
         const fr = f.getBoundingClientRect()
-        return y < fr.top + Math.min(fr.height / 2, 60)
+        return y < fr.top - gapShift(f) + Math.min(fr.height / 2, 60)
       })
-      if (before) {
-        const fr = before.getBoundingClientRect()
-        showLine(fr.left + 16, fr.top + 8, fr.width - 32, 4)
-        return { kind: "before-folder", folderId: parseInt(before.dataset.folderId!, 10) }
+      // dropping where the folder already is: the outline is over the folder itself, nothing moves
+      const own = folderEl.parentElement === column
+        ? (Array.from(column.querySelectorAll(":scope > .folder")) as HTMLElement[]).filter(f => !f.classList.contains("folder--new"))
+        : []
+      const ownIndex = own.indexOf(folderEl)
+      const atOwnPlace = ownIndex !== -1 && (before ? own[ownIndex + 1] === before : ownIndex === own.length - 1)
+      const target: GridDropTarget = before
+        ? { kind: "before-folder", folderId: parseInt(before.dataset.folderId!, 10) }
+        : { kind: "column-end", row: parseInt(column.dataset.row!, 10), col: parseInt(column.dataset.col!, 10) }
+      if (atOwnPlace) {
+        setGap(undefined, "marginTop")
+        showOutline(column, folderHeader.getBoundingClientRect().top - 6)
+        return target
       }
+      if (before) {
+        // between two folders: a gap is opened for the outline
+        setGap(before, "marginTop")
+        const fr = before.getBoundingClientRect()
+        showOutline(column, fr.top - outlineHeight - 12)
+        return target
+      }
+      // under the last folder of the column: the outline is in the free space there, nothing moves
+      setGap(undefined, "marginTop")
       const last = folders[folders.length - 1]
-      const lineY = last ? last.getBoundingClientRect().bottom - 8 : r.top + 16
-      showLine(r.left + 32, lineY, r.width - 64, 4)
-      return { kind: "column-end", row: parseInt(column.dataset.row!, 10), col: parseInt(column.dataset.col!, 10) }
+      showOutline(column, last ? last.getBoundingClientRect().bottom + 4 : r.top + 12)
+      return target
     }
+    setGap(undefined, "marginTop")
     return undefined
   }
 
@@ -137,6 +195,8 @@ export function runGridFolderDrag(
     cancelAnimationFrame(frame)
     dummy?.remove()
     indicator?.remove()
+    outline?.remove()
+    setGap(undefined, "marginTop")
     setHighlight(undefined)
     folderEl.classList.remove("grid-drag-source")
     document.body.classList.remove("dragging", "grid-dragging")
