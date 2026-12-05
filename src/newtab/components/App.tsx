@@ -6,6 +6,7 @@ import { KeyboardSearch } from "./KeyboardSearch"
 import { filterIrrelevantHistory, tryToCreateWelcomeFolder } from "../helpers/utils"
 import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
+import { ExternalDrop } from "./ExternalDrop"
 import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer, isLocalPanelHidden } from "../state"
 import { onTabsChanged, queryTabGroups } from "../helpers/tabs"
 import { closeInlineApp, escapeClosesInlineApp, isInlineApp } from "../helpers/inlineApp"
@@ -160,6 +161,7 @@ export function App() {
               <Sidebar appState={appState}/>
               <Bookmarks appState={appState}/>
               <KeyboardSearch search={appState.search} appState={appState}/>
+              <ExternalDrop/>
             </>
         }
       </div>

@@ -227,6 +227,7 @@ function SidePanelApp() {
         onFavoritesChange={onFavoritesChange}
         onHideFavoritesHint={() => updateStoredState(() => ({ hideFavoritesHint: true } as any), reload)}
         onMessage={setMessage}
+        nativeDrag={true}
       />
       : savedView}
     {message ? <div className="sp-toast">{message}</div> : null}

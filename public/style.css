@@ -4739,3 +4739,19 @@ body.section-resizing * {
     background-color: var(--accent-soft-color);
     color: var(--accent-color);
 }
+
+/* tabs dragged from the browser's side panel onto a folder of the board */
+.external-drop-line {
+    position: fixed;
+    z-index: 1000;
+    height: 2px;
+    border-radius: 1px;
+    background-color: var(--accent-color);
+    pointer-events: none;
+}
+
+.folder--external-drop {
+    outline: 2px dashed var(--accent-color);
+    outline-offset: 2px;
+    border-radius: 10px;
+}
