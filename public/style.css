@@ -3554,40 +3554,45 @@ input.tab-search,
     background-color: var(--tab-row-active-color);
 }
 
-/* tab groups */
+/* tab groups: a card tinted with the group's color, like the store version (1.61) */
+.otp-group-box {
+    margin: 4px 0 8px;
+    padding: 4px;
+    border-radius: 10px;
+}
+
+.otp-group-box .sp-tab:last-child {
+    margin-bottom: 0;
+}
+
 .otp-group {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
-    margin-bottom: 2px;
-    padding: 0 2px 0 6px;
+    min-height: 34px;
+    padding: 0 0 0 8px;
     border-radius: 8px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     cursor: pointer;
     user-select: none;
+    overflow: hidden;
+    transition: background-color 100ms ease;
 }
 
 .otp-group:hover {
-    background-color: var(--item-hover-background-color);
+    background-color: rgba(255, 255, 255, 0.22);
 }
 
 .otp-group__arrow {
-    width: 12px;
-    font-size: 10px;
-    color: var(--muted-text-color);
-    transition: transform 100ms;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    transition: transform 0.15s ease;
 }
 
 .otp-group__arrow--open {
     transform: rotate(90deg);
-}
-
-.otp-group__dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
 }
 
 .otp-group__title {
@@ -3596,12 +3601,44 @@ input.tab-search,
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    line-height: 20px;
 }
 
-.otp-group__count {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--muted-text-color);
+/* group actions and close appear on hover */
+.otp-group__btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    flex-shrink: 0;
+    width: 32px;
+    min-height: 34px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--main-text-color);
+    font-size: 16px;
+    cursor: pointer;
+    visibility: hidden;
+    opacity: 0;
+    transition: background-color 100ms ease, opacity 100ms ease;
+}
+
+.otp-group__btn--close {
+    width: 36px;
+    border-radius: 0 8px 8px 0;
+}
+
+.otp-group:hover .otp-group__btn,
+.otp-group__btn:focus-visible {
+    visibility: visible;
+    opacity: 0.75;
+}
+
+.otp-group__btn:hover {
+    background-color: var(--item-hover-background-color);
+    opacity: 1;
 }
 
 .otp-group__input {
@@ -3615,10 +3652,6 @@ input.tab-search,
     background-color: var(--input-background-color);
     color: var(--main-text-color);
     font: inherit;
-}
-
-.sp-tab--in-group {
-    margin-left: 14px;
 }
 
 .otp-group-colors {
@@ -4705,4 +4738,20 @@ body.section-resizing * {
 .panel-handle--native-open .panel-handle__btn {
     background-color: var(--accent-soft-color);
     color: var(--accent-color);
+}
+
+/* tabs dragged from the browser's side panel onto a folder of the board */
+.external-drop-line {
+    position: fixed;
+    z-index: 1000;
+    height: 2px;
+    border-radius: 1px;
+    background-color: var(--accent-color);
+    pointer-events: none;
+}
+
+.folder--external-drop {
+    outline: 2px dashed var(--accent-color);
+    outline-offset: 2px;
+    border-radius: 10px;
 }

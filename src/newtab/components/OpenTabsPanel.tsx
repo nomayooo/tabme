@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
 import { IFavorite, IFolder, IFolderItem } from "../helpers/types"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { convertTabToItem, createNewSection, genUniqId, getCurrentData, getFolderGradient, normalizeUrlForComparison } from "../helpers/utils"
 import { isTabmeTab } from "../helpers/isTabmeTab"
-import { getDuplicatedTabs, getGroupId, TAB_GROUP_COLORS, TabGroupInfo } from "../helpers/tabs"
+import { getDuplicatedTabs, getGroupId, TAB_GROUP_COLORS, TAB_GROUP_TINTS, TabGroupInfo } from "../helpers/tabs"
 import { DropdownMenu } from "./DropdownMenu"
 import { Favicon } from "./Favicon"
 import { InlineInput } from "./InlineInput"
+import { setExternalDragData } from "../helpers/externalDrag"
 import { IconBroom, IconCheck, IconClose, IconPlus, IconSearch, IconShelve, IconSpeaker } from "./Icons"
 import Tab = chrome.tabs.Tab
 
@@ -53,6 +54,8 @@ export function OpenTabsPanel(props: {
   onFavoritesChange: (favorites: IFavorite[]) => void
   onHideFavoritesHint: () => void
   onMessage: (text: string) => void
+  // the browser's side panel: tabs are dragged with the browser's drag and drop, so they can be dropped on a dashboard
+  nativeDrag?: boolean
 }) {
   const [mouseDownEvent, setMouseDownEvent] = useState<React.MouseEvent | undefined>(undefined)
   const [selectedTabIds, setSelectedTabIds] = useState<number[]>([])
@@ -62,6 +65,7 @@ export function OpenTabsPanel(props: {
   const [closeStashedTabs, setCloseStashedTabs] = useState(true)
   const [duplicatesCount, setDuplicatesCount] = useState(0)
   const [draggedFavoriteId, setDraggedFavoriteId] = useState<number | undefined>(undefined)
+  const nativeDraggedId = useRef<number | undefined>(undefined) // tab, group or window dragged in the side panel
 
   useEffect(() => {
     getDuplicatedTabs(list => setDuplicatesCount(list.length))
@@ -134,22 +138,7 @@ export function OpenTabsPanel(props: {
     }
     const onClick = (targetId: number) => {
       setMouseDownEvent(undefined)
-      if (targetId >= WINDOW_ID_OFFSET) {
-        chrome.windows.update(targetId - WINDOW_ID_OFFSET, { focused: true })
-      } else if (targetId >= GROUP_ID_OFFSET) {
-        const group = groupsById.get(targetId - GROUP_ID_OFFSET)
-        if (group) {
-          (chrome as any).tabGroups?.update(group.id, { collapsed: !group.collapsed })
-        }
-      } else if (mouseDownEvent.shiftKey) {
-        setSelectedTabIds(ids => ids.includes(targetId) ? ids.filter(id => id !== targetId) : [...ids, targetId])
-      } else {
-        setSelectedTabIds([])
-        const tab = props.tabs.find(t => t.id === targetId)
-        if (tab) {
-          activateTab(tab)
-        }
-      }
+      onItemClick(targetId, mouseDownEvent.shiftKey)
     }
     return bindDADItemEffect(mouseDownEvent, {
       isFolderItem: false,
@@ -160,12 +149,64 @@ export function OpenTabsPanel(props: {
     })
   }, [mouseDownEvent])
 
+  // a click on a tab activates it, on a group collapses or expands it, on a window focuses it
+  function onItemClick(targetId: number, shiftKey: boolean) {
+    if (targetId >= WINDOW_ID_OFFSET) {
+      chrome.windows.update(targetId - WINDOW_ID_OFFSET, { focused: true })
+    } else if (targetId >= GROUP_ID_OFFSET) {
+      const group = groupsById.get(targetId - GROUP_ID_OFFSET)
+      if (group) {
+        (chrome as any).tabGroups?.update(group.id, { collapsed: !group.collapsed })
+      }
+    } else if (shiftKey) {
+      setSelectedTabIds(ids => ids.includes(targetId) ? ids.filter(id => id !== targetId) : [...ids, targetId])
+    } else {
+      setSelectedTabIds([])
+      const tab = props.tabs.find(t => t.id === targetId)
+      if (tab) {
+        activateTab(tab)
+      }
+    }
+  }
+
+  const isListControl = (target: HTMLElement) => !!target.closest("button, input, .otp-favorites, .dropdown-menu, .otp-popover")
+
   function onListMouseDown(e: React.MouseEvent) {
-    const target = e.target as HTMLElement
-    if (e.button !== 0 || target.closest("button, input, .otp-favorites, .dropdown-menu, .otp-popover")) {
+    if (e.button !== 0 || isListControl(e.target as HTMLElement) || props.nativeDrag) {
       return
     }
     setMouseDownEvent(e)
+  }
+
+  // ---- the browser's drag and drop (side panel) ----
+
+  function onListClick(e: React.MouseEvent) {
+    const target = e.target as HTMLElement
+    const el = target.closest(".draggable-item[data-id]") as HTMLElement | null
+    if (!props.nativeDrag || isListControl(target) || !el) {
+      return
+    }
+    onItemClick(parseInt(el.dataset.id!, 10), e.shiftKey)
+  }
+
+  function onListDragStart(e: React.DragEvent) {
+    const target = e.target as HTMLElement
+    const el = target.closest?.(".draggable-item[data-id]") as HTMLElement | null
+    if (!props.nativeDrag || !el || target.closest(".otp-favorites")) {
+      return
+    }
+    const targetId = parseInt(el.dataset.id!, 10)
+    const dragged = resolveDragged(targetId)
+    if (dragged.items.length === 0) {
+      e.preventDefault()
+      return
+    }
+    nativeDraggedId.current = targetId
+    setExternalDragData(e.dataTransfer, { items: dragged.items, title: dragged.title, tabsCount: dragged.tabs.length })
+  }
+
+  function onListDragEnd() {
+    nativeDraggedId.current = undefined
   }
 
   // ---- actions ----
@@ -242,8 +283,15 @@ export function OpenTabsPanel(props: {
 
   // ---- favorites strip ----
 
+  const acceptsFavoriteDrop = () => draggedFavoriteId !== undefined || nativeDraggedId.current !== undefined
+
   function onFavoriteDrop(e: React.DragEvent, beforeId: number) {
     e.preventDefault()
+    if (nativeDraggedId.current !== undefined) { // a tab dragged in the side panel
+      addFavorites(resolveDragged(nativeDraggedId.current).tabs)
+      nativeDraggedId.current = undefined
+      return
+    }
     if (draggedFavoriteId === undefined || draggedFavoriteId === beforeId) {
       return
     }
@@ -268,7 +316,7 @@ export function OpenTabsPanel(props: {
 
   const favoritesStrip = props.favorites.length > 0
     ? <div className="otp-favorites" data-drop-zone="favorites" data-folder-id={FAVORITES_DROP_ZONE_ID}
-           onDragOver={e => draggedFavoriteId !== undefined && e.preventDefault()}
+           onDragOver={e => acceptsFavoriteDrop() && e.preventDefault()}
            onDrop={e => onFavoriteDrop(e, -1)}>
       {props.favorites.map(f => (
         <div key={f.id}
@@ -276,7 +324,8 @@ export function OpenTabsPanel(props: {
              title={props.showUrlTooltips ? `${f.title}\n${f.url}` : f.title}
              draggable
              onDragStart={(e) => {
-               e.dataTransfer.effectAllowed = "move"
+               // a favorite can also be dropped on a dashboard's folder
+               setExternalDragData(e.dataTransfer, { items: [{ id: genUniqId(), title: f.title, url: f.url, favIconUrl: f.favIconUrl }], tabsCount: 1 })
                setDraggedFavoriteId(f.id)
              }}
              onDragEnd={() => setDraggedFavoriteId(undefined)}
@@ -301,7 +350,9 @@ export function OpenTabsPanel(props: {
       ))}
     </div>
     : !props.hideFavoritesHint
-      ? <div className="otp-favorites otp-favorites--empty" data-drop-zone="favorites" data-folder-id={FAVORITES_DROP_ZONE_ID}>
+      ? <div className="otp-favorites otp-favorites--empty" data-drop-zone="favorites" data-folder-id={FAVORITES_DROP_ZONE_ID}
+             onDragOver={e => acceptsFavoriteDrop() && e.preventDefault()}
+             onDrop={e => onFavoriteDrop(e, -1)}>
         <div className="otp-favorites__hint">
           <b>Drag to add Favorites</b>
           <span>Favorites keep your most used sites and apps close</span>
@@ -316,10 +367,11 @@ export function OpenTabsPanel(props: {
     const active = tab.active && tab.windowId === props.currentWindowId
     const saved = isSaved(tab)
     return <div key={tab.id}
+                draggable={props.nativeDrag}
                 className={"sp-tab draggable-item"
                 + (active ? " sp-tab--active" : "")
                 + (selectedTabIds.includes(tab.id!) ? " sp-tab--selected" : "")
-                + (getGroupId(tab) !== -1 && searchLC === "" ? " sp-tab--in-group" : "")}
+}
                 data-id={tab.id}
                 title={props.showUrlTooltips ? `${tab.title}\n${tab.url}` : undefined}
                 onContextMenu={e => openMenu(e, { kind: "tab", tabId: tab.id!, x: 0, y: 0 })}>
@@ -338,13 +390,16 @@ export function OpenTabsPanel(props: {
     </div>
   }
 
-  function renderGroupHeader(group: TabGroupInfo, count: number) {
+  // a Chrome tab group is a card tinted with the group's color, like the store version (1.61)
+  function renderGroupHeader(group: TabGroupInfo, groupTabs: Tab[]) {
     return <div key={"g" + group.id}
                 className="otp-group draggable-item"
+                draggable={props.nativeDrag && renamingGroupId !== group.id}
                 data-id={GROUP_ID_OFFSET + group.id}
                 onContextMenu={e => openMenu(e, { kind: "group", groupId: group.id, x: 0, y: 0 })}>
-      <span className={"otp-group__arrow" + (group.collapsed ? "" : " otp-group__arrow--open")}>▸</span>
-      <span className="otp-group__dot" style={{ backgroundColor: TAB_GROUP_COLORS[group.color] ?? TAB_GROUP_COLORS.grey }}/>
+      <svg className={"otp-group__arrow" + (group.collapsed ? "" : " otp-group__arrow--open")} viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
+        <path d="M504-480 320-664l56-56 240 240-240 240-56-56z"/>
+      </svg>
       {renamingGroupId === group.id
         ? <InlineInput className="otp-group__input"
                        initValue={group.title}
@@ -355,9 +410,13 @@ export function OpenTabsPanel(props: {
                        }}
                        onCancel={() => setRenamingGroupId(undefined)}/>
         : <span className="otp-group__title" onDoubleClick={() => setRenamingGroupId(group.id)}>{group.title || "Unnamed group"}</span>}
-      <span className="otp-group__count">{count}</span>
-      <button className="otp-icon-btn" title="Group actions"
+      <button className="otp-group__btn otp-group__btn--menu" title="Group actions"
               onClick={e => openMenu(e, { kind: "group", groupId: group.id, x: 0, y: 0 })}>⋯</button>
+      <button className="otp-group__btn otp-group__btn--close" title="Close group"
+              onClick={e => {
+                e.stopPropagation()
+                chrome.tabs.remove(groupTabs.map(t => t.id!))
+              }}><IconClose size={17}/></button>
     </div>
   }
 
@@ -368,18 +427,35 @@ export function OpenTabsPanel(props: {
     if (searchLC !== "") {
       visibleTabs.filter(t => t.windowId === windowId).sort((a, b) => a.index - b.index).forEach(t => rows.push(renderTab(t)))
     } else {
-      let lastGroupId = -1
+      // tabs of a group are rendered inside the group's card
+      let groupBox: { group: TabGroupInfo, rows: React.ReactNode[] } | undefined
+      const closeGroupBox = () => {
+        if (groupBox) {
+          const { group } = groupBox
+          rows.push(<div key={"gb" + group.id}
+                         className={"otp-group-box" + (group.collapsed ? " otp-group-box--collapsed" : "")}
+                         style={{ backgroundColor: TAB_GROUP_TINTS[group.color] ?? TAB_GROUP_TINTS.grey }}>
+            {groupBox.rows}
+          </div>)
+          groupBox = undefined
+        }
+      }
       all.filter(t => !t.pinned).forEach(tab => {
         const groupId = getGroupId(tab)
         const group = groupId !== -1 ? groupsById.get(groupId) : undefined
-        if (group && groupId !== lastGroupId) {
-          rows.push(renderGroupHeader(group, all.filter(t => getGroupId(t) === groupId).length))
+        if (groupBox && groupBox.group.id !== groupId) {
+          closeGroupBox()
         }
-        lastGroupId = groupId
-        if (!group || !group.collapsed) {
+        if (group && !groupBox) {
+          groupBox = { group, rows: [renderGroupHeader(group, all.filter(t => getGroupId(t) === groupId))] }
+        }
+        if (!group) {
           rows.push(renderTab(tab))
+        } else if (!group.collapsed) {
+          groupBox!.rows.push(renderTab(tab))
         }
       })
+      closeGroupBox()
     }
     if (searchLC !== "" && rows.length === 0) {
       return null
@@ -387,7 +463,7 @@ export function OpenTabsPanel(props: {
     const multipleWindows = windowIds.length > 1
     return <div key={windowId} className="otp-window">
       {multipleWindows
-        ? <div className="otp-window__header draggable-item" data-id={WINDOW_ID_OFFSET + windowId}>
+        ? <div className="otp-window__header draggable-item" data-id={WINDOW_ID_OFFSET + windowId} draggable={props.nativeDrag}>
           <span className="otp-window__title">Window {index + 1}</span>
           {windowId === props.currentWindowId ? <span className="sp-badge">active</span> : null}
           <span className="otp-window__spacer"/>
@@ -592,7 +668,7 @@ export function OpenTabsPanel(props: {
 
     {favoritesStrip}
 
-    <div className="otp-list" onMouseDown={onListMouseDown}>
+    <div className="otp-list" onMouseDown={onListMouseDown} onClick={onListClick} onDragStart={onListDragStart} onDragEnd={onListDragEnd}>
       <div className="sp-section-header">
         <h2>Open tabs</h2>
         <button className="btn__icon"
