@@ -148,3 +148,118 @@ export function SectionHeader(props: {
 export function getSectionBackground(color: string | undefined): string | undefined {
   return color && /^#[0-9a-f]{6}$/i.test(color) ? color + "40" : undefined
 }
+
+const GUTTER_WIDTH = 8
+const NEW_COLUMN_WIDTH = 372 // width of a column with the default span
+
+/**
+ * Handle at the bottom right corner of a section: dragging it changes the width of the section (in whole folder
+ * columns, or the full width of the board) and its height. Double click: back to the height of its folders.
+ */
+export function SectionResizeHandle(props: { section: ISection, spaceId: number, row: number }) {
+  const { dispatch } = useContext(DispatchContext)
+  const stopResize = useRef<() => void>()
+
+  useEffect(() => () => stopResize.current?.(), [])
+
+  function update(changes: Partial<Omit<ISection, "id">>) {
+    dispatch({ type: Action.UpdateSection, spaceId: props.spaceId, row: props.row, changes })
+  }
+
+  function onMouseDown(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.button !== 0) {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    const sectionEl = e.currentTarget.closest(".grid-section") as HTMLElement | null
+    const gridEl = sectionEl?.parentElement
+    const firstGutter = sectionEl?.querySelector(".grid-row > .grid-gutter") as HTMLElement | null
+    if (!sectionEl || !gridEl || !firstGutter) {
+      return
+    }
+    const rect = sectionEl.getBoundingClientRect()
+    const boardWidth = gridEl.getBoundingClientRect().width
+    const columns = Array.from(sectionEl.querySelectorAll(".grid-row > .grid-column")) as HTMLElement[]
+    const usedColumns = columns.filter(c => c.querySelector(".folder:not(.folder--new)")).length
+    // the width of the section with n columns: its padding, gutters and columns (new columns have the default width)
+    const pad = firstGutter.getBoundingClientRect().left - rect.left
+    const widthFor = (n: number) => {
+      let width = 2 * pad + GUTTER_WIDTH
+      for (let i = 0; i < n; i++) {
+        width += (columns[i]?.getBoundingClientRect().width ?? NEW_COLUMN_WIDTH) + GUTTER_WIDTH
+      }
+      return width
+    }
+    // the height of its folders
+    const savedMinHeight = sectionEl.style.minHeight
+    sectionEl.style.minHeight = ""
+    const naturalHeight = sectionEl.getBoundingClientRect().height
+    sectionEl.style.minHeight = savedMinHeight
+
+    const preview = document.createElement("div")
+    preview.className = "section-resize-preview"
+    const label = document.createElement("span")
+    label.className = "section-resize-preview__label"
+    preview.append(label)
+    document.body.append(preview)
+    document.body.classList.add("section-resizing")
+    sectionEl.classList.add("grid-section--resizing")
+
+    let result: { columns: number | undefined, minHeight: number | undefined } = {
+      columns: props.section.columns,
+      minHeight: props.section.minHeight
+    }
+    const minColumns = Math.max(1, usedColumns)
+    const onMove = (ev: MouseEvent) => {
+      const wantedWidth = rect.width + ev.clientX - e.clientX
+      const wantedHeight = rect.height + ev.clientY - e.clientY
+      let columnsCount: number | undefined = minColumns
+      for (let n = minColumns; n <= MAX_SECTION_COLUMNS; n++) {
+        if (Math.abs(widthFor(n) - wantedWidth) < Math.abs(widthFor(columnsCount) - wantedWidth)) {
+          columnsCount = n
+        }
+      }
+      // wider than the board (or than the widest section): the full width
+      if (wantedWidth > boardWidth - 24 || widthFor(columnsCount) > boardWidth || (columnsCount === MAX_SECTION_COLUMNS && wantedWidth > widthFor(MAX_SECTION_COLUMNS) + 120)) {
+        columnsCount = undefined
+      }
+      const minHeight = wantedHeight > naturalHeight + 8 ? Math.round(wantedHeight) : undefined
+      result = { columns: columnsCount, minHeight }
+      const width = columnsCount === undefined ? boardWidth : Math.min(boardWidth, widthFor(columnsCount))
+      Object.assign(preview.style, {
+        left: `${rect.left}px`,
+        top: `${rect.top}px`,
+        width: `${width}px`,
+        height: `${Math.max(naturalHeight, wantedHeight)}px`
+      })
+      label.textContent = (columnsCount === undefined ? "Full width" : `${columnsCount} ${columnsCount === 1 ? "column" : "columns"}`)
+        + (minHeight !== undefined ? ` × ${minHeight}px` : "")
+    }
+    const cleanup = () => {
+      window.removeEventListener("mousemove", onMove)
+      window.removeEventListener("mouseup", onUp)
+      window.removeEventListener("blur", cleanup)
+      preview.remove()
+      document.body.classList.remove("section-resizing")
+      sectionEl.classList.remove("grid-section--resizing")
+    }
+    const onUp = () => {
+      cleanup()
+      if (result.columns !== props.section.columns || result.minHeight !== props.section.minHeight) {
+        update(result)
+      }
+    }
+    onMove(e.nativeEvent)
+    stopResize.current?.()
+    stopResize.current = cleanup
+    window.addEventListener("mousemove", onMove)
+    window.addEventListener("mouseup", onUp)
+    window.addEventListener("blur", cleanup)
+  }
+
+  return <div className="grid-section__resize"
+              title="Drag to resize the section. Double-click: fit the height to its folders"
+              onMouseDown={onMouseDown}
+              onDoubleClick={() => props.section.minHeight !== undefined && update({ minHeight: undefined })}/>
+}

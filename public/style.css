@@ -4597,3 +4597,88 @@ body.grid-dragging * {
     flex-basis: 100%;
     min-width: 0;
 }
+
+/* resizing a section by its bottom right corner */
+.grid.grid--sections .grid-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.grid.grid--sections .grid-section > .grid-row {
+    flex: 1 1 auto;
+}
+
+.grid-section__resize {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    z-index: 4;
+    width: 18px;
+    height: 18px;
+    border-radius: 0 0 14px 0;
+    cursor: nwse-resize;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+/* two short diagonal lines */
+.grid-section__resize::before,
+.grid-section__resize::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    height: 1.5px;
+    border-radius: 1px;
+    background-color: var(--muted-text-color);
+    transform-origin: right center;
+    transform: rotate(-45deg);
+}
+
+.grid-section__resize::before {
+    width: 12px;
+}
+
+.grid-section__resize::after {
+    width: 6px;
+    right: 4px;
+    bottom: 8px;
+    transform: translate(0, 0) rotate(-45deg);
+}
+
+.grid-section:hover > .grid-section__resize,
+.grid-section--resizing > .grid-section__resize {
+    opacity: 0.8;
+}
+
+body.grid-dragging .grid-section__resize {
+    display: none;
+}
+
+.section-resize-preview {
+    position: fixed;
+    z-index: 50;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent-color);
+    border-radius: 16px;
+    background-color: rgba(37, 99, 235, 0.05);
+    pointer-events: none;
+}
+
+.section-resize-preview__label {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background-color: var(--accent-color);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+body.section-resizing,
+body.section-resizing * {
+    cursor: nwse-resize !important;
+    user-select: none;
+}
