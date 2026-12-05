@@ -2045,7 +2045,7 @@ body.dark-theme .folder h2 {
     background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.3) 70%, transparent);
 }
 
-.folder .color-swatch--custom input[type="color"] {
+.color-swatch--custom input[type="color"] {
     position: absolute;
     inset: 0;
     width: 100%;

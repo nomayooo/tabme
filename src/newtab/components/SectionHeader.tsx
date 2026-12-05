@@ -18,6 +18,8 @@ export function SectionHeader(props: {
   inEdit: boolean
   onAddFolder: () => void
   draggable: boolean // false while searching: some sections are hidden then
+  contextMenuAt?: { x: number, y: number } // the section menu opened by a right click on the section, at the pointer
+  onCloseContextMenu: () => void
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
@@ -58,30 +60,76 @@ export function SectionHeader(props: {
   }
 
   function onRename() {
-    setShowMenu(false)
+    closeMenu()
     setEditing(true)
   }
 
   function onMove(direction: -1 | 1) {
-    setShowMenu(false)
+    closeMenu()
     dispatch({ type: Action.MoveSection, spaceId: props.spaceId, row: props.row, toRow: props.row + direction })
   }
 
   function onDelete() {
-    setShowMenu(false)
+    closeMenu()
     dispatch({ type: Action.DeleteSection, spaceId: props.spaceId, row: props.row })
     showMessageWithUndo("Section has been deleted, its folders stay on the board", dispatch)
+  }
+
+  function closeMenu() {
+    setShowMenu(false)
+    props.onCloseContextMenu()
+  }
+
+  function menuContent() {
+    return <>
+      <div className="color-swatches">
+        <span className={`color-swatch color-swatch--none ${!props.section.color ? "color-swatch--selected" : ""}`}
+              title="No background"
+              onClick={() => update({ color: undefined })}/>
+        {SECTION_COLORS.map(color => (
+          <span key={color}
+                className={`color-swatch ${props.section.color === color ? "color-swatch--selected" : ""}`}
+                style={{ backgroundColor: color }}
+                title={color}
+                onClick={() => update({ color })}/>
+        ))}
+        <label className={`color-swatch color-swatch--custom ${isCustomColor ? "color-swatch--selected" : ""}`}
+               title="Pick any color">
+          <input type="color"
+                 value={props.section.color || SECTION_COLORS[0]}
+                 onChange={e => update({ color: e.target.value })}/>
+        </label>
+      </div>
+      <div className="section-width" role="group" aria-label="Section width">
+        <span className="section-width__label">Width</span>
+        {Array.from({ length: MAX_SECTION_COLUMNS }, (_v, i) => i + 1).map(n => (
+          <button key={n}
+                  className={"section-width__btn" + (props.section.columns === n ? " section-width__btn--active" : "")}
+                  title={`${n} folder ${n === 1 ? "column" : "columns"}`}
+                  onClick={() => update({ columns: n })}>{n}</button>
+        ))}
+        <button className={"section-width__btn section-width__btn--full" + (props.section.columns === undefined ? " section-width__btn--active" : "")}
+                title="The full width of the board"
+                onClick={() => update({ columns: undefined })}>Full</button>
+      </div>
+      <div className="dropdown-menu__separator"/>
+      <button className="dropdown-menu__button" onClick={() => {
+        closeMenu()
+        props.onAddFolder()
+      }}>+ New folder</button>
+      <button className="dropdown-menu__button" onClick={onRename}>Rename</button>
+      {props.row > 0 ? <button className="dropdown-menu__button" onClick={() => onMove(-1)}>Move earlier</button> : null}
+      {props.row < props.rowsCount - 1 ? <button className="dropdown-menu__button" onClick={() => onMove(1)}>Move later</button> : null}
+      <div className="dropdown-menu__separator"/>
+      <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete section</button>
+    </>
   }
 
   const isCustomColor = !!props.section.color && !SECTION_COLORS.includes(props.section.color)
 
   return <div className={"grid-section__header" + (props.draggable ? " grid-section__header--draggable" : "")}
               title={props.draggable ? "Drag to move the section" : undefined}
-              onMouseDown={onMouseDown}
-              onContextMenu={e => {
-    e.preventDefault()
-    setShowMenu(!showMenu)
-  }}>
+              onMouseDown={onMouseDown}>
     {
       props.inEdit
         ? <InlineInput className="grid-section__title-input"
@@ -94,51 +142,22 @@ export function SectionHeader(props: {
     <button className="grid-section__btn grid-section__add" title="New folder in this section" onClick={props.onAddFolder}>
       <IconPlus size={16}/> New folder
     </button>
-    <button className="grid-section__btn grid-section__menu-btn" title="Section menu" onClick={() => setShowMenu(!showMenu)}>
+    <button className="grid-section__btn grid-section__menu-btn" title="Section menu" onClick={() => {
+      props.onCloseContextMenu()
+      setShowMenu(!showMenu)
+    }}>
       <IconMore size={18}/>
     </button>
     {showMenu ? (
-      <DropdownMenu onClose={() => setShowMenu(false)} className="dropdown-menu--folder dropdown-menu--section">
-        <div className="color-swatches">
-          <span className={`color-swatch color-swatch--none ${!props.section.color ? "color-swatch--selected" : ""}`}
-                title="No background"
-                onClick={() => update({ color: undefined })}/>
-          {SECTION_COLORS.map(color => (
-            <span key={color}
-                  className={`color-swatch ${props.section.color === color ? "color-swatch--selected" : ""}`}
-                  style={{ backgroundColor: color }}
-                  title={color}
-                  onClick={() => update({ color })}/>
-          ))}
-          <label className={`color-swatch color-swatch--custom ${isCustomColor ? "color-swatch--selected" : ""}`}
-                 title="Pick any color">
-            <input type="color"
-                   value={props.section.color || SECTION_COLORS[0]}
-                   onChange={e => update({ color: e.target.value })}/>
-          </label>
-        </div>
-        <div className="section-width" role="group" aria-label="Section width">
-          <span className="section-width__label">Width</span>
-          {Array.from({ length: MAX_SECTION_COLUMNS }, (_v, i) => i + 1).map(n => (
-            <button key={n}
-                    className={"section-width__btn" + (props.section.columns === n ? " section-width__btn--active" : "")}
-                    title={`${n} folder ${n === 1 ? "column" : "columns"}`}
-                    onClick={() => update({ columns: n })}>{n}</button>
-          ))}
-          <button className={"section-width__btn section-width__btn--full" + (props.section.columns === undefined ? " section-width__btn--active" : "")}
-                  title="The full width of the board"
-                  onClick={() => update({ columns: undefined })}>Full</button>
-        </div>
-        <div className="dropdown-menu__separator"/>
-        <button className="dropdown-menu__button" onClick={() => {
-          setShowMenu(false)
-          props.onAddFolder()
-        }}>+ New folder</button>
-        <button className="dropdown-menu__button" onClick={onRename}>Rename</button>
-        {props.row > 0 ? <button className="dropdown-menu__button" onClick={() => onMove(-1)}>Move earlier</button> : null}
-        {props.row < props.rowsCount - 1 ? <button className="dropdown-menu__button" onClick={() => onMove(1)}>Move later</button> : null}
-        <div className="dropdown-menu__separator"/>
-        <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete section</button>
+      <DropdownMenu onClose={closeMenu} className="dropdown-menu--folder dropdown-menu--section">
+        {menuContent()}
+      </DropdownMenu>
+    ) : null}
+    {props.contextMenuAt && !showMenu ? (
+      <DropdownMenu onClose={closeMenu}
+                    className="dropdown-menu--folder dropdown-menu--context"
+                    style={{ left: props.contextMenuAt.x, top: props.contextMenuAt.y }}>
+        {menuContent()}
       </DropdownMenu>
     ) : null}
   </div>

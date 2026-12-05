@@ -38,6 +38,7 @@ export function Bookmarks(props: {
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
   const [creatingFolder, setCreatingFolder] = useState<boolean>(false)
   // with sections: the row (section) where the new folder is being created
+  const [sectionMenu, setSectionMenu] = useState<{ row: number, x: number, y: number } | undefined>(undefined)
   const [creatingFolderRow, setCreatingFolderRow] = useState<number | undefined>(undefined)
   const [helpVisibility, setHelpVisibility] = useState<boolean>(false)
   const [boardMenu, setBoardMenu] = useState<{ x: number, y: number, noteX: number, noteY: number } | undefined>(undefined)
@@ -362,6 +363,21 @@ export function Bookmarks(props: {
     showMessageWithUndo(`${ids.length} duplicate bookmark(s) removed`, dispatch)
   }
 
+  // right click on a section (its title bar or the empty space around its folders): the section menu at the pointer
+  function onSectionContextMenu(e: React.MouseEvent, row: number) {
+    const target = e.target as HTMLElement
+    if (target.closest(".folder, input, textarea, .dropdown-menu, .grid-section__btn")) {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    setSectionMenu({
+      row,
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 300)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 380))
+    })
+  }
+
   function onBoardContextMenu(e: React.MouseEvent) {
     const target = e.target as HTMLElement
     if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row")) {
@@ -572,13 +588,20 @@ export function Bookmarks(props: {
                   key={section.id}
                   data-section-id={section.id}
                   data-row={row}
-                  style={{ background: getSectionBackground(section.color), minHeight: section.minHeight }}>
+                  style={{ background: getSectionBackground(section.color), minHeight: section.minHeight }}
+                  onContextMenu={e => onSectionContextMenu(e, row)}>
         <SectionHeader section={section}
                        spaceId={space!.id}
                        row={row}
                        rowsCount={rowsCount}
                        inEdit={props.appState.itemInEdit === section.id}
                        draggable={!filtering}
+                       contextMenuAt={sectionMenu?.row === row ? sectionMenu : undefined}
+                       onCloseContextMenu={() => {
+                         // only this menu: a right click elsewhere already opened a new one
+                         const closing = sectionMenu
+                         setSectionMenu(current => current === closing ? undefined : current)
+                       }}
                        onAddFolder={() => onStartCreatingFolder(row)}/>
         {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section.columns ?? 1)}
         {filtering ? null : <SectionResizeHandle section={section} spaceId={space!.id} row={row}/>}
