@@ -14,7 +14,7 @@ export function SectionHeader(props: {
   section: ISection
   spaceId: number
   row: number
-  sectionsCount: number
+  rowsCount: number // sections and rows of folders outside of sections
   inEdit: boolean
   onAddFolder: () => void
   draggable: boolean // false while searching: some sections are hidden then
@@ -70,9 +70,7 @@ export function SectionHeader(props: {
   function onDelete() {
     setShowMenu(false)
     dispatch({ type: Action.DeleteSection, spaceId: props.spaceId, row: props.row })
-    showMessageWithUndo(props.sectionsCount > 1
-      ? "Section has been deleted, its folders were moved to the next section"
-      : "Section has been deleted", dispatch)
+    showMessageWithUndo("Section has been deleted, its folders stay on the board", dispatch)
   }
 
   const isCustomColor = !!props.section.color && !SECTION_COLORS.includes(props.section.color)
@@ -138,7 +136,7 @@ export function SectionHeader(props: {
         }}>+ New folder</button>
         <button className="dropdown-menu__button" onClick={onRename}>Rename</button>
         {props.row > 0 ? <button className="dropdown-menu__button" onClick={() => onMove(-1)}>Move earlier</button> : null}
-        {props.row < props.sectionsCount - 1 ? <button className="dropdown-menu__button" onClick={() => onMove(1)}>Move later</button> : null}
+        {props.row < props.rowsCount - 1 ? <button className="dropdown-menu__button" onClick={() => onMove(1)}>Move later</button> : null}
         <div className="dropdown-menu__separator"/>
         <button className="dropdown-menu__button dropdown-menu__button--dander" onClick={onDelete}>Delete section</button>
       </DropdownMenu>

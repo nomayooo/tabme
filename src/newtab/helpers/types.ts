@@ -4,7 +4,8 @@ export interface ISpace {
   columnSpans?: { [rowAndColumn: string]: number } // widths of Grid columns, key is "row:column"
   // areas of the board with folders: section N is row N of the Grid.
   // Without sections the rows of the Grid are shown without a title and background.
-  sections?: ISection[]
+  // one entry per row of the Grid: a section, or null for a row of folders that are not in a section
+  sections?: (ISection | null)[]
 }
 
 // an area of the board with its own title and background color, it contains a row of the Grid

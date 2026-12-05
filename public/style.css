@@ -4591,3 +4591,9 @@ body.grid-dragging * {
 .section-dad-dummy .grid-section__btn {
     display: none;
 }
+
+/* with sections: a row of folders that are not in a section takes a whole line */
+.grid.grid--sections .grid-plain-row {
+    flex-basis: 100%;
+    min-width: 0;
+}
