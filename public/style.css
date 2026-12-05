@@ -2045,7 +2045,7 @@ body.dark-theme .folder h2 {
     background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.3) 70%, transparent);
 }
 
-.folder .color-swatch--custom input[type="color"] {
+.color-swatch--custom input[type="color"] {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -4590,4 +4590,90 @@ body.grid-dragging * {
 
 .section-dad-dummy .grid-section__btn {
     display: none;
+}
+
+/* with sections: a row of folders that are not in a section takes a whole line */
+.grid.grid--sections .grid-plain-row {
+    flex-basis: 100%;
+    min-width: 0;
+}
+
+/* resizing a section by its bottom right corner */
+.grid.grid--sections .grid-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.grid.grid--sections .grid-section > .grid-row {
+    flex: 1 1 auto;
+}
+
+.grid-section__resize {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    z-index: 4;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+    opacity: 0;
+    transition: opacity 0.15s;
+    background-color: var(--muted-text-color);
+    /* three diagonal lines of a resize grip */
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M14 4 4 14M14 8.5 8.5 14M14 13 13 14' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M14 4 4 14M14 8.5 8.5 14M14 13 13 14' stroke='black' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* a bigger area to grab than the icon */
+.grid-section__resize::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+}
+
+.grid-section:hover > .grid-section__resize,
+.grid-section--resizing > .grid-section__resize {
+    opacity: 0.7;
+}
+
+.grid-section__resize:hover {
+    opacity: 1 !important;
+}
+
+body.grid-dragging .grid-section__resize {
+    display: none;
+}
+
+.section-resize-preview {
+    position: fixed;
+    z-index: 50;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent-color);
+    border-radius: 16px;
+    background-color: rgba(37, 99, 235, 0.05);
+    pointer-events: none;
+}
+
+.section-resize-preview__label {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background-color: var(--accent-color);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+body.section-resizing,
+body.section-resizing * {
+    cursor: nwse-resize !important;
+    user-select: none;
+}
+
+/* the folders of a section start at the same place as the section title (the row goes under the section's padding,
+   its first gutter and the folders' own left margin) */
+.grid.grid--sections .grid-section > .grid-row {
+    margin-left: -40px;
 }

@@ -10,7 +10,7 @@ import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { createFolder, getCanDragChecker, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage, showMessageWithUndo } from "../helpers/actions"
 import { clearPressedKeys } from "../helpers/keyboardManager"
 import { Folder } from "./Folder"
-import { getSectionBackground, SectionHeader } from "./SectionHeader"
+import { getSectionBackground, SectionHeader, SectionResizeHandle } from "./SectionHeader"
 import { DropdownMenu } from "./DropdownMenu"
 import { SpacesBar } from "./SpacesBar"
 import { InlineInput } from "./InlineInput"
@@ -38,6 +38,7 @@ export function Bookmarks(props: {
   const [moreButtonsVisibility, setMoreButtonsVisibility] = useState<boolean>(false)
   const [creatingFolder, setCreatingFolder] = useState<boolean>(false)
   // with sections: the row (section) where the new folder is being created
+  const [sectionMenu, setSectionMenu] = useState<{ row: number, x: number, y: number } | undefined>(undefined)
   const [creatingFolderRow, setCreatingFolderRow] = useState<number | undefined>(undefined)
   const [helpVisibility, setHelpVisibility] = useState<boolean>(false)
   const [boardMenu, setBoardMenu] = useState<{ x: number, y: number, noteX: number, noteY: number } | undefined>(undefined)
@@ -210,10 +211,8 @@ export function Bookmarks(props: {
   function onCreateFolder(title: string) {
     setCreatingFolder(false)
     if (title.trim() !== "") {
-      // with sections the folder is created in the chosen section (the last one by default)
-      const sectionsCount = getCurrentSpace(props.appState)?.sections?.length ?? 0
-      const row = sectionsCount > 0 ? creatingFolderRow ?? sectionsCount - 1 : undefined
-      createFolder(dispatch, title.trim(), undefined, row)
+      // with sections the folder is created in the chosen section, by default outside of sections
+      createFolder(dispatch, title.trim(), undefined, sections ? creatingFolderRow ?? defaultRow : undefined)
     }
     setCreatingFolderRow(undefined)
   }
@@ -364,9 +363,24 @@ export function Bookmarks(props: {
     showMessageWithUndo(`${ids.length} duplicate bookmark(s) removed`, dispatch)
   }
 
+  // right click on a section (its title bar or the empty space around its folders): the section menu at the pointer
+  function onSectionContextMenu(e: React.MouseEvent, row: number) {
+    const target = e.target as HTMLElement
+    if (target.closest(".folder, input, textarea, .dropdown-menu, .grid-section__btn")) {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    setSectionMenu({
+      row,
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 300)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 380))
+    })
+  }
+
   function onBoardContextMenu(e: React.MouseEvent) {
     const target = e.target as HTMLElement
-    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section")) {
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row")) {
       return
     }
     e.preventDefault()
@@ -393,7 +407,7 @@ export function Bookmarks(props: {
   function onBoardDoubleClick(e: React.MouseEvent) {
     // double click on empty area of the board creates a sticky note
     const target = e.target as HTMLElement
-    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section")) {
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row")) {
       return
     }
     // notes are positioned relative to the board, also when clicking an empty part of a Grid column
@@ -495,8 +509,14 @@ export function Bookmarks(props: {
   const rows = Array.from(rowsMap.keys()).sort((a, b) => a - b)
   const lastRow = rows.length > 0 ? rows[rows.length - 1] : 0
   const sections = space?.sections
-  // with sections the "New folder" box is in the section where the folder is created (the last one by default)
-  const creatingFolderRowShown = sections ? creatingFolderRow ?? sections.length - 1 : undefined
+  // with sections, new folders (and folders without a place) go to the last row that is not a section,
+  // or to a new row after everything
+  const plainRows = rows.filter(r => !sections?.[r])
+  const rowsCount = Math.max(sections?.length ?? 0, rows.length > 0 ? lastRow + 1 : 0)
+  const defaultRow = sections ? plainRows.length > 0 ? plainRows[plainRows.length - 1] : rowsCount : lastRow
+  const unplacedRow = defaultRow
+  // the "New folder" box is in the section where the folder is created
+  const creatingFolderRowShown = sections ? creatingFolderRow ?? defaultRow : undefined
   // the "New folder" box is shown in the shortest column of the last row
   let newFolderCol = 0
   if (rowsMap.has(lastRow)) {
@@ -528,7 +548,7 @@ export function Bookmarks(props: {
   function renderRow(row: number, boxCol: number | undefined, box: React.ReactNode, minColumns = 1) {
     const cols = rowsMap.get(row)
     const colIds = cols ? Array.from(cols.keys()).sort((a, b) => a - b) : []
-    const extraCol = row === lastRow && unplaced.length > 0 ? (colIds[colIds.length - 1] ?? -1) + 1 : undefined
+    const extraCol = row === unplacedRow && unplaced.length > 0 ? (colIds[colIds.length - 1] ?? -1) + 1 : undefined
     const count = Math.max(minColumns, colIds.length + (extraCol !== undefined ? 1 : 0))
     const emptyCols = Array.from({ length: Math.max(0, count - colIds.length - (extraCol !== undefined ? 1 : 0)) },
       (_v, i) => colIds.length + (extraCol !== undefined ? 1 : 0) + i)
@@ -542,32 +562,49 @@ export function Bookmarks(props: {
 
   function renderSections() {
     const filtering = isFilteringActive(props.appState)
-    const count = Math.max(sections!.length, rows.length > 0 ? lastRow + 1 : 0)
+    // the row after everything is shown only when it has the "New folder" box or folders without a place
+    const count = Math.max(rowsCount, (unplaced.length > 0 || creatingFolderRowShown === rowsCount) && !filtering ? rowsCount + 1 : 0)
     return Array.from({ length: count }, (_v, row) => {
       const section = sections![row]
-      const isEmpty = !rowsMap.has(row) && !(row === lastRow && unplaced.length > 0)
+      const isEmpty = !rowsMap.has(row) && !(row === unplacedRow && unplaced.length > 0)
       if (filtering && isEmpty) {
         return null // while searching, sections without results are hidden
+      }
+      if (!section) {
+        // folders outside of sections
+        if (isEmpty && row !== creatingFolderRowShown) {
+          return null
+        }
+        const showBox = row === creatingFolderRowShown
+        return <div className="grid-plain-row" key={`row-${row}`} data-row={row}>
+          {renderRow(row, showBox ? getShortestColumn(row) : undefined, showBox ? newFolderBox(row) : null)}
+        </div>
       }
       const showBox = row === creatingFolderRowShown || isEmpty
       // the box is in the first empty column of a section with a width, otherwise in its shortest column
       const usedCols = rowsMap.get(row)?.size ?? 0
-      const boxCol = section?.columns !== undefined && usedCols < section.columns ? usedCols : getShortestColumn(row)
-      return <div className={"grid-section" + (section?.columns === undefined ? " grid-section--full" : "")}
-                  key={section?.id ?? `row-${row}`}
-                  data-section-id={section?.id}
+      const boxCol = section.columns !== undefined && usedCols < section.columns ? usedCols : getShortestColumn(row)
+      return <div className={"grid-section" + (section.columns === undefined ? " grid-section--full" : "")}
+                  key={section.id}
+                  data-section-id={section.id}
                   data-row={row}
-                  style={{ background: getSectionBackground(section?.color) }}>
-        {section
-          ? <SectionHeader section={section}
-                           spaceId={space!.id}
-                           row={row}
-                           sectionsCount={sections!.length}
-                           inEdit={props.appState.itemInEdit === section.id}
-                           draggable={!filtering}
-                           onAddFolder={() => onStartCreatingFolder(row)}/>
-          : null}
-        {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section?.columns ?? 1)}
+                  style={{ background: getSectionBackground(section.color), minHeight: section.minHeight }}
+                  onContextMenu={e => onSectionContextMenu(e, row)}>
+        <SectionHeader section={section}
+                       spaceId={space!.id}
+                       row={row}
+                       rowsCount={rowsCount}
+                       inEdit={props.appState.itemInEdit === section.id}
+                       draggable={!filtering}
+                       contextMenuAt={sectionMenu?.row === row ? sectionMenu : undefined}
+                       onCloseContextMenu={() => {
+                         // only this menu: a right click elsewhere already opened a new one
+                         const closing = sectionMenu
+                         setSectionMenu(current => current === closing ? undefined : current)
+                       }}
+                       onAddFolder={() => onStartCreatingFolder(row)}/>
+        {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section.columns ?? 1)}
+        {filtering ? null : <SectionResizeHandle section={section} spaceId={space!.id} row={row}/>}
       </div>
     })
   }
@@ -676,7 +713,7 @@ export function Bookmarks(props: {
             : rows.length === 0
               ? renderRow(0, 0, newFolderBox())
               : rows.map(row => renderRow(row, row === lastRow ? newFolderCol : undefined, row === lastRow ? newFolderBox() : null))}
-          <div className="grid-new-row">{sections ? "Add in a new section" : "Add in a new row"}</div>
+          <div className="grid-new-row">Add in a new row</div>
           {isFilteringActive(props.appState)
             ? null
             : <button className="grid-add-section" onClick={onAddSection}><IconPlus size={16}/> Add section</button>}

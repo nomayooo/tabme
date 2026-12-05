@@ -1123,7 +1123,7 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         moved = { ...folder, grid: { row: target.row, col: target.col } }
         folders = [...folders, moved]
       } else {
-        // a new row (with sections: a new section after the last one)
+        // a new row after the last one (with sections: outside of sections)
         const rows = folders.filter(f => f.spaceId === spaceId && f.grid).map(f => f.grid!.row)
         const sectionsCount = state.spaces.find(s => s.id === spaceId)?.sections?.length ?? 0
         moved = { ...folder, grid: { row: Math.max(rows.length > 0 ? Math.max(...rows) + 1 : 0, sectionsCount), col: 0 } }
@@ -1137,18 +1137,15 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       if (!space) {
         return state
       }
-      // the first section: the existing rows of the Grid become sections
-      let sections = space.sections
-      if (!sections) {
-        const rows = state.folders.filter(f => f.spaceId === space.id && f.grid).map(f => f.grid!.row)
-        const rowsCount = rows.length > 0 ? Math.max(...rows) + 1 : 0
-        sections = Array.from({ length: rowsCount }, (_v, i) => ({ id: genUniqId(), title: `Section ${i + 1}` }))
-      }
-      const color = SECTION_COLORS[sections.length % SECTION_COLORS.length]
+      // the new section goes after all rows; the rows of folders outside of sections stay as they are
+      const rows = state.folders.filter(f => f.spaceId === space.id && f.grid).map(f => f.grid!.row)
+      const rowsCount = Math.max(rows.length > 0 ? Math.max(...rows) + 1 : 0, space.sections?.length ?? 0)
+      const sections = padSections(space.sections, rowsCount)
+      const color = SECTION_COLORS[sections.filter(Boolean).length % SECTION_COLORS.length]
       const newSection: ISection = { id: action.sectionId, title: "New section", color, columns: DEFAULT_SECTION_COLUMNS }
       return {
         ...state,
-        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections: [...sections!, newSection] } : s)
+        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections: [...sections, newSection] } : s)
       }
     }
 
@@ -1156,53 +1153,32 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       return {
         ...state,
         spaces: state.spaces.map(s => s.id === action.spaceId && s.sections
-          ? { ...s, sections: s.sections.map((section, i) => i === action.row ? { ...section, ...action.changes } : section) }
+          ? { ...s, sections: s.sections.map((section, i) => i === action.row && section ? { ...section, ...action.changes } : section) }
           : s)
       }
     }
 
     case Action.DeleteSection: {
+      // the folders of a deleted section stay where they are, as a row of folders outside of sections
       const space = state.spaces.find(s => s.id === action.spaceId)
-      if (!space?.sections) {
+      if (!space?.sections?.[action.row]) {
         return state
       }
-      const row = action.row
-      if (space.sections.length <= 1) {
-        // the last section: the board is shown without sections again, the folders stay
-        return { ...state, spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections: undefined } : s) }
-      }
-      // the folders of the deleted section are moved to the section above (or below for the first one)
-      const target = row > 0 ? row - 1 : row + 1
-      const targetCols = state.folders.filter(f => f.spaceId === space.id && f.grid?.row === target).map(f => f.grid!.col)
-      const colOffset = targetCols.length > 0 ? Math.max(...targetCols) + 1 : 0
-      const moveRow = (r: number, c: number): [number, number] => {
-        const [nr, nc] = r === row ? [target, c + colOffset] : [r, c]
-        return [nr > row ? nr - 1 : nr, nc]
-      }
-      const folders = state.folders.map(f => {
-        if (f.spaceId !== space.id || !f.grid) {
-          return f
-        }
-        const [r, c] = moveRow(f.grid.row, f.grid.col)
-        return { ...f, grid: { row: r, col: c } }
-      })
-      const columnSpans: { [key: string]: number } = {}
-      Object.keys(space.columnSpans ?? {}).forEach(key => {
-        const [r, c] = key.split(":").map(Number)
-        const [nr, nc] = moveRow(r, c)
-        columnSpans[`${nr}:${nc}`] = space.columnSpans![key]
-      })
-      const spaces = state.spaces.map(s => s.id === space.id
-        ? { ...s, columnSpans, sections: space.sections!.filter((_s, i) => i !== row) }
-        : s)
-      return { ...state, ...normalizeGrid(folders, spaces, space.id) }
+      const sections = space.sections.map((section, i) => i === action.row ? null : section)
+      const spaces = state.spaces.map(s => s.id === space.id ? { ...s, sections } : s)
+      return { ...state, ...normalizeGrid(state.folders, spaces, space.id) }
     }
 
     case Action.MoveSection: {
       const space = state.spaces.find(s => s.id === action.spaceId)
       const from = action.row
       const to = action.toRow
-      if (!space?.sections || from === to || from < 0 || to < 0 || from >= space.sections.length || to >= space.sections.length) {
+      if (!space?.sections) {
+        return state
+      }
+      const rows = state.folders.filter(f => f.spaceId === space.id && f.grid).map(f => f.grid!.row)
+      const padded = padSections(space.sections, rows.length > 0 ? Math.max(...rows) + 1 : 0)
+      if (from === to || from < 0 || to < 0 || from >= padded.length || to >= padded.length) {
         return state
       }
       // the new row of every row: the moved one goes to "to", the ones in between shift by one
@@ -1210,7 +1186,7 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         : from < to && r > from && r <= to ? r - 1
           : from > to && r >= to && r < from ? r + 1
             : r
-      const sections = [...space.sections]
+      const sections = [...padded]
       const [moved] = sections.splice(from, 1)
       sections.splice(to, 0, moved)
       const columnSpans: { [key: string]: number } = {}
@@ -1286,13 +1262,14 @@ export function estimateFolderHeight(folder: IFolder): number {
 }
 
 // Removes empty rows and columns of the Grid of a space, so rows and columns are numbered 0, 1, 2…
-// Rows of sections are kept even when they are empty (a section is removed only by deleting it).
+// Rows of sections are kept even when they are empty (a section is removed only by deleting it); empty rows outside of
+// sections are removed.
 function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): { folders: IFolder[], spaces: ISpace[] } {
   const space = spaces.find(s => s.id === spaceId)
   const sections = space?.sections
   const inSpace = folders.filter(f => f.spaceId === spaceId && f.grid)
   const usedRows = new Set(inSpace.map(f => f.grid!.row))
-  sections?.forEach((_s, i) => usedRows.add(i))
+  sections?.forEach((section, i) => section && usedRows.add(i))
   const rows = Array.from(usedRows).sort((a, b) => a - b)
   const mapping = new Map<string, string>() // "row:col" -> new "row:col"
   rows.forEach((row, newRow) => {
@@ -1321,18 +1298,22 @@ function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): {
       changed = { ...changed, columnSpans }
     }
     if (sections) {
-      // a row of folders without a section (e.g. dropped into "new row") gets a new section
-      const newSections = rows.map((row, i) => sections[row] ?? {
-        id: genUniqId(),
-        title: "New section",
-        color: SECTION_COLORS[i % SECTION_COLORS.length],
-        columns: DEFAULT_SECTION_COLUMNS
-      })
-      changed = { ...changed, sections: newSections }
+      // rows of folders without a section (e.g. dropped into "new row") are not in a section
+      const newSections = rows.map(row => sections[row] ?? null)
+      changed = { ...changed, sections: newSections.some(Boolean) ? newSections : undefined }
     }
     return changed
   })
   return { folders: newFolders, spaces: newSpaces }
+}
+
+// one entry per row: rows after the end of the list are not in a section
+function padSections(sections: (ISection | null)[] | undefined, count: number): (ISection | null)[] {
+  const list = [...(sections ?? [])]
+  while (list.length < count) {
+    list.push(null)
+  }
+  return list
 }
 
 // column of the row with the least content (0 for an empty row): where a new folder is added

@@ -14,10 +14,29 @@ export function Folder(props: {
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
+  // the menu opened by a right click is at the pointer, the one of the "⋯" button under the title
+  const [menuAt, setMenuAt] = useState<{ x: number, y: number } | undefined>(undefined)
   const [showSpaces, setShowSpaces] = useState<boolean>(false)
   const [hoveredGroupId, setHoveredGroupId] = useState<number | undefined>(undefined)
 
+  // right click anywhere on the folder (title, empty space, "drop an item" tip), except its bookmarks: the folder menu
+  function onFolderContextMenu(e: React.MouseEvent) {
+    const target = e.target as HTMLElement
+    if (target.closest(".folder-item, input, textarea, .dropdown-menu")) {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    setShowSpaces(false)
+    setMenuAt({
+      x: Math.max(8, Math.min(e.clientX, window.innerWidth - 240)),
+      y: Math.max(8, Math.min(e.clientY, window.innerHeight - 420))
+    })
+    setShowMenu(true)
+  }
+
   function closeMenu() {
+    setMenuAt(undefined)
     setShowMenu(false)
     setShowSpaces(false)
   }
@@ -192,13 +211,12 @@ export function Folder(props: {
   const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
   return (
-    <div className={folderClassName} data-folder-id={props.folder.id}>
+    <div className={folderClassName} data-folder-id={props.folder.id} onContextMenu={onFolderContextMenu}>
       <h2 style={{ background: folderIsEmptyDuringSearch ? folderBackgroundColor : getFolderGradient(folderBackgroundColor) }}
           className="draggable-folder"
           title={collapsed ? "Click to expand" : "Click to collapse"}
           onMouseDown={onHeaderMouseDown}
-          onClick={onHeaderClick}
-          onContextMenu={e => {setShowMenu(!showMenu), e.preventDefault()}}>
+          onClick={onHeaderClick}>
         <span className="folder-title">
           {
             props.appState.itemInEdit === props.folder.id
@@ -211,12 +229,15 @@ export function Folder(props: {
           }
           <span className="folder-title__button" title="Folder menu" onClick={(e) => {
             e.stopPropagation()
+            setMenuAt(undefined)
             setShowMenu(!showMenu)
           }}><IconMore size={20}/></span>
         </span>
 
         {showMenu ? (
-          <DropdownMenu onClose={closeMenu} className={"dropdown-menu--folder"}>
+          <DropdownMenu onClose={closeMenu}
+                        className={"dropdown-menu--folder" + (menuAt ? " dropdown-menu--context" : "")}
+                        style={menuAt ? { left: menuAt.x, top: menuAt.y } : undefined}>
             <div className="color-swatches">
               {FOLDER_COLORS.map(color => (
                 <span key={color}

@@ -215,7 +215,7 @@ export function runSectionDrag(
 
   const findTarget = (x: number, y: number): number | undefined => {
     indicator!.style.display = "none"
-    const sections = Array.from(document.querySelectorAll(".grid--sections > .grid-section[data-row]")) as HTMLElement[]
+    const sections = Array.from(document.querySelectorAll(".grid--sections > [data-row]")) as HTMLElement[]
     let best: HTMLElement | undefined
     let bestDistance = Infinity
     for (const el of sections) {
@@ -230,7 +230,7 @@ export function runSectionDrag(
     }
     const row = parseInt(best.dataset.row!, 10)
     const r = best.getBoundingClientRect()
-    const full = best.classList.contains("grid-section--full")
+    const full = !best.classList.contains("grid-section") || best.classList.contains("grid-section--full")
     const before = full ? y < r.top + r.height / 2 : x < r.left + r.width / 2
     const insertBefore = before ? row : row + 1
     const target = insertBefore > fromRow ? insertBefore - 1 : insertBefore
