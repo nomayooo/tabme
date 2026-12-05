@@ -127,10 +127,14 @@ export function runGridFolderDrag(
       // the first gutter of a row is left of the folders' own margin (even off the screen): its zone and line are in
       // the empty space before the first folder
       const first = gutter.dataset.col === "0"
-      const right = r.right + (first ? FIRST_GUTTER_EXTRA : GUTTER_HIT_PADDING)
+      const firstHeader = first ? gutter.parentElement?.querySelector(".grid-column h2") as HTMLElement | null : null
+      const headerLeft = firstHeader ? firstHeader.getBoundingClientRect().left : r.right + FIRST_GUTTER_EXTRA
+      // (it also takes the left edge of the first folder: loose rows start right at the edge of the board)
+      const right = first ? Math.max(r.right + FIRST_GUTTER_EXTRA, headerLeft + 30) : r.right + GUTTER_HIT_PADDING
       if (x >= r.left - GUTTER_HIT_PADDING && x <= right && y >= r.top && y <= r.bottom) {
         setGap(undefined, "marginTop")
-        const lineX = first ? Math.max(r.left + r.width / 2, right - 14) : r.left + r.width / 2
+        const boardLeft = board?.getBoundingClientRect().left ?? 0
+        const lineX = first ? Math.max(r.left + r.width / 2, boardLeft + 4, headerLeft - 7) : r.left + r.width / 2
         showLine(lineX - 2, r.top + 10, 4, Math.max(40, r.height - 20))
         return { kind: "new-column", row: parseInt(gutter.dataset.row!, 10), col: parseInt(gutter.dataset.col!, 10) }
       }

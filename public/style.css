@@ -4690,8 +4690,8 @@ body.section-resizing * {
     pointer-events: none;
 }
 
-/* folders outside of sections are on the same grid as the folders of sections (and start at the section titles) */
+/* folders outside of sections start at the left edge of the sections */
 .grid:not(.grid--sections) > .grid-row,
 .grid.grid--sections .grid-plain-row > .grid-row {
-    margin-left: -35px;
+    margin-left: -56px;
 }
