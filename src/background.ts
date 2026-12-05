@@ -1,4 +1,5 @@
 import { isTabmeTab } from "./newtab/helpers/isTabmeTab"
+import { EDGE_HANDLE_STORAGE_KEY, hasWebsiteAccess, isEdgeHandleEnabled } from "./newtab/helpers/edgeHandle"
 
 const MAX_LAST_ACTIVE_TABS_COUNT = 3
 
@@ -27,9 +28,25 @@ function openTabmeDashboard() {
 // windows with an open side panel: the side panel page connects with a port named "sidepanel:<windowId>"
 const windowsWithSidePanel = new Set<number>()
 
-function publishSidePanelVisibility(windowId: number) {
-  const message = { type: "sidepanel-visibility", windowId, visible: windowsWithSidePanel.has(windowId) }
+// left or right, as set in Chrome
+async function getSidePanelSide(): Promise<"left" | "right"> {
+  try {
+    const layout = await chromeAny.sidePanel?.getLayout?.()
+    return layout?.side === "left" ? "left" : "right"
+  } catch (e) {
+    return "right"
+  }
+}
+
+async function publishSidePanelVisibility(windowId: number) {
+  const message = { type: "sidepanel-visibility", windowId, visible: windowsWithSidePanel.has(windowId), side: await getSidePanelSide() }
   chrome.runtime.sendMessage(message, () => void chrome.runtime.lastError)
+  // the side handles on web pages of this window
+  chrome.tabs.query({ windowId }, tabs => tabs.forEach(t => {
+    if (t.id !== undefined && t.url && /^https?:/.test(t.url)) {
+      chrome.tabs.sendMessage(t.id, message, () => void chrome.runtime.lastError)
+    }
+  }))
 }
 
 function setSidePanelOpen(windowId: number, open: boolean) {
@@ -102,6 +119,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "close-sidepanel") {
     closeSidePanel(message.windowId ?? sender.tab?.windowId)
   }
+  // the side handle on a web page
+  if (message?.type === "edge-handle-toggle-sidepanel") {
+    const windowId = sender.tab?.windowId
+    message.open ? openSidePanel(windowId) : closeSidePanel(windowId)
+  }
+  if (message?.type === "edge-handle-get-state") {
+    const windowId = sender.tab?.windowId
+    Promise.all([hasWebsiteAccess(), windowId !== undefined ? isSidePanelOpen(windowId) : false, getSidePanelSide()])
+      .then(([access, visible, side]) => sendResponse({ access, visible, side }))
+    return true
+  }
   return false
 })
 
@@ -146,6 +174,44 @@ function toggleInlineApp(tab: chrome.tabs.Tab | undefined) {
     openTabmeDashboard()
   })
 }
+
+////////////////////////////////////////////////////////
+// the side handle on web pages: added to the active tab when it's shown or loaded, if websites can be accessed and
+// the "Show side handle" setting is on (like the store version)
+
+let edgeHandleEnabled = true
+chrome.storage.local.get(EDGE_HANDLE_STORAGE_KEY, res => {
+  edgeHandleEnabled = isEdgeHandleEnabled(res[EDGE_HANDLE_STORAGE_KEY])
+})
+
+async function addEdgeHandle(tab: chrome.tabs.Tab | undefined) {
+  if (!edgeHandleEnabled || tab?.id === undefined || !canInjectInto(tab.url) || !(await hasWebsiteAccess())) {
+    return
+  }
+  chromeAny.scripting.executeScript({ target: { tabId: tab.id }, files: ["js/embed.js"] }).catch(() => undefined)
+}
+
+function addEdgeHandleToActiveTabs() {
+  chrome.tabs.query({ active: true }, tabs => tabs.forEach(addEdgeHandle))
+}
+
+chrome.tabs.onActivated.addListener(info => {
+  chrome.tabs.get(info.tabId, tab => !chrome.runtime.lastError && addEdgeHandle(tab))
+})
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (tab.active && change.status === "complete") {
+    addEdgeHandle(tab)
+  }
+})
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes[EDGE_HANDLE_STORAGE_KEY]) {
+    edgeHandleEnabled = isEdgeHandleEnabled(changes[EDGE_HANDLE_STORAGE_KEY].newValue)
+    if (edgeHandleEnabled) {
+      addEdgeHandleToActiveTabs()
+    }
+  }
+})
+chromeAny.permissions?.onAdded?.addListener(addEdgeHandleToActiveTabs)
 
 ////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json

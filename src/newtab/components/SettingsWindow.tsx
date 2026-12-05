@@ -5,6 +5,7 @@ import { applyTheme } from "../helpers/utils"
 import { showMessageWithUndo } from "../helpers/actions"
 import { TagsList } from "./TagsManager"
 import { ShortcutsList } from "./ShortcutsModal"
+import { EDGE_HANDLE_STORAGE_KEY, hasWebsiteAccess, isEdgeHandleEnabled, WEBSITE_ACCESS } from "../helpers/edgeHandle"
 
 type Section = "general" | "tags" | "shortcuts" | "import" | "export"
 
@@ -28,6 +29,29 @@ export function SettingsWindow(props: {
   const { dispatch } = useContext(DispatchContext)
   const [section, setSection] = useState<Section>("general")
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // the side handle on web pages: on when the setting is on and websites can be accessed
+  const [edgeHandleOn, setEdgeHandleOn] = useState<boolean | undefined>(undefined)
+
+  useEffect(() => {
+    chrome.storage.local.get(EDGE_HANDLE_STORAGE_KEY, res => {
+      hasWebsiteAccess().then(access => setEdgeHandleOn(access && isEdgeHandleEnabled(res[EDGE_HANDLE_STORAGE_KEY])))
+    })
+  }, [])
+
+  function onToggleEdgeHandle() {
+    if (edgeHandleOn) {
+      chrome.storage.local.set({ [EDGE_HANDLE_STORAGE_KEY]: false })
+      setEdgeHandleOn(false)
+      return
+    }
+    // Chrome asks the user to allow access to websites (the handle is added to their pages)
+    chrome.permissions.request(WEBSITE_ACCESS, granted => {
+      if (!chrome.runtime.lastError && granted) {
+        chrome.storage.local.set({ [EDGE_HANDLE_STORAGE_KEY]: true })
+        setEdgeHandleOn(true)
+      }
+    })
+  }
 
   function onClose() {
     dispatch({ type: Action.UpdateAppState, newState: { showSettings: false } })
@@ -92,6 +116,14 @@ export function SettingsWindow(props: {
                 ))}
               </div>
             </SettingRow>
+          </div>
+
+          <h3>Web pages</h3>
+          <div className="settings-card">
+            <SettingRow title="Show side handle"
+                        description="Display the Tabme handle at the edge of web pages, to open the Tabme dashboard (Alt+I) or the side panel (Alt+T). Chrome asks to allow access to websites."
+                        switchOn={!!edgeHandleOn}
+                        onToggle={onToggleEdgeHandle}/>
           </div>
 
           <h3>Tabs and bookmarks</h3>
