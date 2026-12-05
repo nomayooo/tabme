@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react"
+import React, { useContext, useRef, useState } from "react"
 import { InlineInput } from "./InlineInput"
 import { IconMore } from "./Icons"
 import { IFolder } from "../helpers/types"
@@ -111,6 +111,26 @@ export function Folder(props: {
     closeMenu()
   }
 
+  // a click on the folder header collapses or expands the folder (Rename is in the folder menu)
+  const headerMouseDown = useRef<{ x: number, y: number } | undefined>(undefined)
+
+  function onHeaderMouseDown(e: React.MouseEvent) {
+    headerMouseDown.current = { x: e.clientX, y: e.clientY }
+  }
+
+  function onHeaderClick(e: React.MouseEvent) {
+    const target = e.target as HTMLElement
+    if (target.closest(".folder-title__button, input, .dropdown-menu") || props.appState.itemInEdit === props.folder.id) {
+      return
+    }
+    // the end of dragging the folder is not a click
+    const down = headerMouseDown.current
+    if (down && (Math.abs(e.clientX - down.x) > 4 || Math.abs(e.clientY - down.y) > 4)) {
+      return
+    }
+    onToggleCollapsed(e)
+  }
+
   function onDuplicate() {
     dispatch({ type: Action.DuplicateFolder, folderId: props.folder.id })
     showMessageWithUndo("Folder has been duplicated", dispatch)
@@ -173,11 +193,13 @@ export function Folder(props: {
 
   return (
     <div className={folderClassName} data-folder-id={props.folder.id}>
-      <h2 style={{ background: folderIsEmptyDuringSearch ? folderBackgroundColor : getFolderGradient(folderBackgroundColor) }} className="draggable-folder" onContextMenu={e => {setShowMenu(!showMenu), e.preventDefault()}}>
+      <h2 style={{ background: folderIsEmptyDuringSearch ? folderBackgroundColor : getFolderGradient(folderBackgroundColor) }}
+          className="draggable-folder"
+          title={collapsed ? "Click to expand" : "Click to collapse"}
+          onMouseDown={onHeaderMouseDown}
+          onClick={onHeaderClick}
+          onContextMenu={e => {setShowMenu(!showMenu), e.preventDefault()}}>
         <span className="folder-title">
-          <span className="folder-title__collapse"
-                title={collapsed ? "Expand folder" : "Collapse folder"}
-                onClick={onToggleCollapsed}>{collapsed ? "▸" : "▾"}</span>
           {
             props.appState.itemInEdit === props.folder.id
               ? <InlineInput className="folder-title__input"
@@ -185,9 +207,12 @@ export function Folder(props: {
                              placeholder="Folder name"
                              onSave={onSaveTitle}
                              onCancel={onStopEditingTitle}/>
-              : <span className="folder-title__text" onClick={onEditTitle}>{props.folder.title}</span>
+              : <span className="folder-title__text">{props.folder.title}</span>
           }
-          <span className="folder-title__button" title="Folder menu" onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/></span>
+          <span className="folder-title__button" title="Folder menu" onClick={(e) => {
+            e.stopPropagation()
+            setShowMenu(!showMenu)
+          }}><IconMore size={20}/></span>
         </span>
 
         {showMenu ? (

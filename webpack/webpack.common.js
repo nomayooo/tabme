@@ -15,7 +15,8 @@ module.exports = {
 	optimization: {
 		splitChunks: {
 			name: "vendor",
-			chunks: "initial",
+			// the background service worker loads only js/background.js, so it must not depend on vendor.js
+			chunks: (chunk) => chunk.name !== "background",
 		},
 	},
 	module: {

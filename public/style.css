@@ -4336,3 +4336,258 @@ body.dark-theme {
 .folder-item.section .folder-item__inner {
     padding-left: 14px;
 }
+
+/* a click on the folder header collapses or expands the folder (no collapse arrow, no rename on click) */
+.folder h2.draggable-folder {
+    cursor: pointer;
+}
+
+.folder .folder-title__text:hover {
+    text-decoration: none;
+    opacity: 1;
+}
+
+.folder .folder-title__collapse {
+    display: none;
+}
+
+/* ---- Sections: areas of the board with a title and a background, each contains a row of folders ---- */
+.grid--sections .grid-section {
+    position: relative;
+    margin: 0 0 16px;
+    padding: 4px 4px 0;
+    border: 1px solid transparent;
+    border-radius: 16px;
+}
+
+/* a section without a color only has an outline */
+.grid--sections .grid-section:not([style*="background"]) {
+    border: 1px dashed var(--input-border-color);
+}
+
+.grid-section__header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 8px 2px 16px;
+}
+
+.grid-section__title {
+    overflow: hidden;
+    min-width: 0;
+    color: var(--main-text-color);
+    font-size: 17px;
+    font-weight: 700;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: default;
+}
+
+.grid-section__title-input {
+    min-width: 240px;
+    padding: 4px 8px;
+    border: 1px solid var(--accent-color);
+    border-radius: 8px;
+    outline: none;
+    background: var(--input-background-color);
+    color: var(--main-text-color);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.grid-section__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--main-text-color);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    opacity: 0.55;
+}
+
+.grid-section__btn:hover {
+    background-color: rgba(0, 0, 0, 0.06);
+    opacity: 1;
+}
+
+body.dark-theme .grid-section__btn:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* "New folder" of a section appears when hovering the section */
+.grid-section__add {
+    visibility: hidden;
+}
+
+.grid-section:hover .grid-section__add,
+.grid-section__add:focus-visible {
+    visibility: visible;
+}
+
+.grid-section__menu-btn {
+    margin-left: auto;
+}
+
+.dropdown-menu--section {
+    top: 38px;
+    right: 8px;
+    left: auto;
+}
+
+/* swatch for "no background" */
+.color-swatch--none {
+    position: relative;
+    background: var(--input-background-color);
+    box-shadow: inset 0 0 0 1px var(--input-border-color);
+}
+
+.color-swatch--none::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 15%;
+    width: 70%;
+    height: 1.5px;
+    background: #f5737f;
+    transform: rotate(-45deg);
+}
+
+/* the section's row of folders */
+.grid--sections .grid-section .grid-row {
+    padding-top: 4px;
+}
+
+.grid-add-section {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    margin: 4px 0 0 4px;
+    padding: 8px 14px;
+    border: 1px dashed var(--input-border-color);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted-text-color);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.grid-add-section:hover {
+    border-color: var(--accent-color);
+    color: var(--accent-text-color, var(--accent-color));
+    background-color: var(--accent-soft-color, transparent);
+}
+
+body.grid-dragging .grid-add-section {
+    display: none;
+}
+
+/* small sections (with a width in folder columns) are next to each other, full width sections take a whole line */
+.grid.grid--sections {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.grid.grid--sections .grid-section {
+    margin: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.grid.grid--sections .grid-section--full,
+.grid.grid--sections .grid-new-row,
+.grid.grid--sections .grid-add-section {
+    flex-basis: 100%;
+}
+
+.grid.grid--sections .grid-add-section {
+    flex-basis: auto;
+    margin-right: 100%; /* always on its own line */
+}
+
+.grid.grid--sections .grid-new-row {
+    margin: 0;
+}
+
+/* a small section keeps its columns on one line */
+.grid.grid--sections .grid-section:not(.grid-section--full) .grid-row {
+    flex-wrap: nowrap;
+}
+
+/* section width in the section menu */
+.section-width {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 10px 2px;
+}
+
+.section-width__label {
+    margin-right: 4px;
+    color: var(--muted-text-color);
+    font-size: 13px;
+}
+
+.section-width__btn {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px;
+    border: 1px solid var(--button-border-color);
+    border-radius: 6px;
+    background: var(--button-background-color);
+    color: var(--main-text-color);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.section-width__btn:hover {
+    background: var(--button-hover-background-color);
+}
+
+.section-width__btn--active,
+.section-width__btn--active:hover {
+    border-color: var(--accent-color);
+    background: var(--accent-soft-color);
+    color: var(--accent-text-color);
+    font-weight: 700;
+}
+
+.grid-add-section {
+    white-space: nowrap;
+}
+
+/* dragging a section by its title bar */
+.grid-section__header--draggable {
+    cursor: grab;
+}
+
+body.grid-dragging,
+body.grid-dragging * {
+    cursor: grabbing !important;
+}
+
+.section-dad-dummy {
+    border-radius: 12px;
+    background-color: var(--background-color);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    pointer-events: none;
+}
+
+.section-dad-dummy .grid-section__btn {
+    display: none;
+}

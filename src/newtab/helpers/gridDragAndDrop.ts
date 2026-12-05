@@ -156,3 +156,129 @@ export function runGridFolderDrag(
   document.body.addEventListener("mouseup", onMouseUp)
   return cleanup
 }
+
+/**
+ * Dragging a section by its title bar to another place among the sections of the board.
+ * Small sections (side by side) drop before/after by the horizontal position, full-width ones by the vertical one.
+ */
+export function runSectionDrag(
+  mouseDownEvent: React.MouseEvent,
+  sectionEl: HTMLElement,
+  onDrop: (fromRow: number, toRow: number) => void
+): () => void {
+  const fromRow = parseInt(sectionEl.dataset.row!, 10)
+  const header = sectionEl.querySelector(".grid-section__header") as HTMLElement
+  const board = document.querySelector(".bookmarks") as HTMLElement | null
+  let dummy: HTMLElement | undefined
+  let indicator: HTMLElement | undefined
+  let toRow: number | undefined
+  let scrollDirection = 0
+  let frame = 0
+
+  const scrollLoop = () => {
+    if (scrollDirection !== 0 && board) {
+      board.scrollBy(0, scrollDirection * SCROLL_SPEED)
+    }
+    frame = requestAnimationFrame(scrollLoop)
+  }
+
+  const start = () => {
+    dummy = document.createElement("div")
+    dummy.className = "dad-dummy grid-dad-dummy section-dad-dummy"
+    dummy.append(header.cloneNode(true))
+    const rect = header.getBoundingClientRect()
+    dummy.style.width = `${Math.min(rect.width, 420)}px`
+    dummy.style.marginLeft = `${Math.max(rect.left - mouseDownEvent.clientX, -40)}px`
+    dummy.style.marginTop = `${rect.top - mouseDownEvent.clientY}px`
+    const color = sectionEl.style.backgroundColor
+    if (color) {
+      dummy.style.backgroundImage = `linear-gradient(${color}, ${color})`
+    }
+    document.body.append(dummy)
+    indicator = document.createElement("div")
+    indicator.className = "grid-drop-indicator"
+    document.body.append(indicator)
+    sectionEl.classList.add("grid-drag-source")
+    document.body.classList.add("dragging", "grid-dragging")
+    frame = requestAnimationFrame(scrollLoop)
+  }
+
+  const showLine = (x: number, y: number, width: number, height: number) => {
+    Object.assign(indicator!.style, { display: "block", left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` })
+  }
+
+  const distance = (r: DOMRect, x: number, y: number) => {
+    const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0
+    const dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0
+    return Math.hypot(dx, dy)
+  }
+
+  const findTarget = (x: number, y: number): number | undefined => {
+    indicator!.style.display = "none"
+    const sections = Array.from(document.querySelectorAll(".grid--sections > .grid-section[data-row]")) as HTMLElement[]
+    let best: HTMLElement | undefined
+    let bestDistance = Infinity
+    for (const el of sections) {
+      const d = distance(el.getBoundingClientRect(), x, y)
+      if (d < bestDistance) {
+        best = el
+        bestDistance = d
+      }
+    }
+    if (!best || best === sectionEl) {
+      return undefined
+    }
+    const row = parseInt(best.dataset.row!, 10)
+    const r = best.getBoundingClientRect()
+    const full = best.classList.contains("grid-section--full")
+    const before = full ? y < r.top + r.height / 2 : x < r.left + r.width / 2
+    const insertBefore = before ? row : row + 1
+    const target = insertBefore > fromRow ? insertBefore - 1 : insertBefore
+    if (target === fromRow) {
+      return undefined
+    }
+    if (full) {
+      showLine(r.left, before ? r.top - 10 : r.bottom + 6, r.width, 4)
+    } else {
+      showLine(before ? r.left - 10 : r.right + 6, r.top, 4, r.height)
+    }
+    return target
+  }
+
+  const onMouseMove = (e: MouseEvent) => {
+    if (!dummy) {
+      if (Math.abs(e.clientX - mouseDownEvent.clientX) > DAD_THRESHOLD || Math.abs(e.clientY - mouseDownEvent.clientY) > DAD_THRESHOLD) {
+        start()
+      } else {
+        return
+      }
+    }
+    dummy!.style.transform = `translateX(${e.clientX}px) translateY(${e.clientY}px)`
+    scrollDirection = e.clientY < SCROLL_ZONE ? -1 : e.clientY > window.innerHeight - SCROLL_ZONE ? 1 : 0
+    toRow = findTarget(e.clientX, e.clientY)
+  }
+
+  const cleanup = () => {
+    document.body.removeEventListener("mousemove", onMouseMove)
+    window.removeEventListener("mouseup", onMouseUp)
+    window.removeEventListener("blur", cleanup)
+    cancelAnimationFrame(frame)
+    dummy?.remove()
+    indicator?.remove()
+    sectionEl.classList.remove("grid-drag-source")
+    document.body.classList.remove("dragging", "grid-dragging")
+  }
+
+  const onMouseUp = () => {
+    const wasDragging = !!dummy
+    cleanup()
+    if (wasDragging && toRow !== undefined) {
+      onDrop(fromRow, toRow)
+    }
+  }
+
+  document.body.addEventListener("mousemove", onMouseMove)
+  window.addEventListener("mouseup", onMouseUp)
+  window.addEventListener("blur", cleanup) // e.g. the mouse was released outside the window
+  return cleanup
+}

@@ -2,6 +2,18 @@ export interface ISpace {
   id: number
   title: string
   columnSpans?: { [rowAndColumn: string]: number } // widths of Grid columns, key is "row:column"
+  // areas of the board with folders: section N is row N of the Grid.
+  // Without sections the rows of the Grid are shown without a title and background.
+  sections?: ISection[]
+}
+
+// an area of the board with its own title and background color, it contains a row of the Grid
+export interface ISection {
+  id: number
+  title: string
+  color?: string
+  // width in folder columns; small sections are shown next to each other. undefined: the full width of the board
+  columns?: number
 }
 
 // position of a folder in the Grid: folders are in columns, columns are in rows

@@ -57,6 +57,23 @@ function openUrl(url: string, inNewTab: boolean, openTabs: Tab[]) {
   }
 }
 
+// tells the background script that the side panel is open in this window (so the toolbar icon can close it)
+function connectToBackground() {
+  if (document.body.dataset.mode !== "sidepanel") {
+    return
+  }
+  chrome.windows.getCurrent(win => {
+    if (win?.id === undefined) {
+      return
+    }
+    const port = chrome.runtime.connect({ name: "sidepanel:" + win.id })
+    // the background script was restarted: connect again
+    port.onDisconnect.addListener(() => setTimeout(connectToBackground, 500))
+  })
+}
+
+connectToBackground()
+
 function SidePanelApp() {
   const [state, setState] = useState<ISavingAppState | undefined>(undefined)
   const [tabs, setTabs] = useState<Tab[]>([])
