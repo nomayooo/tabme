@@ -1,9 +1,11 @@
+import { isInlineApp, openBookmarkUrl } from "../helpers/inlineApp"
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
 import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
 import {
   Action, DEFAULT_COLUMN_SPAN, DispatchContext, estimateFolderHeight, executeCustomAction, folderMatchesFilter, getColumnSpan, getCurrentSpace, getSpaceFolders, IAppState,
-  isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving
+  isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving,
+  isLocalPanelHidden
 } from "../state"
 import { runGridFolderDrag } from "../helpers/gridDragAndDrop"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
@@ -48,7 +50,7 @@ export function Bookmarks(props: {
     const spaceId = props.appState.currentSpaceId
     if (props.appState.folders.some(f => f.spaceId === spaceId && !f.grid)) {
       // measured from the window, because the panel may still be sliding in
-      const panelWidth = props.appState.sidebarCollapsed ? 0 : (document.querySelector(".app-sidebar") as HTMLElement | null)?.offsetWidth ?? PANEL_WIDTH
+      const panelWidth = isLocalPanelHidden(props.appState) ? 0 : (document.querySelector(".app-sidebar") as HTMLElement | null)?.offsetWidth ?? PANEL_WIDTH
       const width = window.innerWidth - panelWidth
       dispatch({ type: Action.EnsureGrid, spaceId, capacity: Math.floor((width - 40) / (COLUMN_BASE_WIDTH + DEFAULT_COLUMN_SPAN * COLUMN_SPAN_STEP)) })
     }
@@ -136,17 +138,7 @@ export function Bookmarks(props: {
             //TODO fix bug of not updating bold items when move to new tab in new window
           } else {
             // open in the same tab or switch to already opened
-            const tab = props.appState.tabs.find(t => t.url === targetItem.url)
-            if (tab && tab.id) {
-              chrome.tabs.update(tab.id, { active: true })
-              chrome.windows.update(tab.windowId, { focused: true })
-            } else if (props.appState.openBookmarksInNewTab) {
-              chrome.tabs.create({ url: targetItem.url })
-            } else {
-              chrome.tabs.getCurrent(t => {
-                chrome.tabs.update(t?.id!, { url: targetItem.url })
-              })
-            }
+            openBookmarkUrl(targetItem.url!, props.appState.tabs, props.appState.openBookmarksInNewTab)
           }
           clearPressedKeys()
         }
@@ -651,7 +643,7 @@ export function Bookmarks(props: {
           <div className="search-box search-box--board">
             <IconSearch size={16} className="search-box__icon"/>
             <input className="search"
-                   autoFocus={true}
+                   autoFocus={!isInlineApp /* Alt+I would type an "i" into it: typing on the board searches too */}
                    type="text"
                    placeholder="Search saved tabs"
                    value={props.appState.search}

@@ -19,50 +19,148 @@ function openTabmeDashboard() {
 }
 
 ////////////////////////////////////////////////////////
-// the toolbar icon (and Alt+T) opens or closes Tabme in the browser side panel
-// (the click is handled here, like the store version, instead of Chrome's openPanelOnActionClick setting,
-// which was not always applied)
+// the toolbar icon (and Alt+T) opens Tabme in the browser side panel, like the store version (1.61).
+// (the click is handled here instead of Chrome's openPanelOnActionClick setting, which was not always applied)
+// A Tabme dashboard hides its own Open tabs panel while the side panel is open in its window: the background
+// tells it when the side panel opens and closes.
 
 // windows with an open side panel: the side panel page connects with a port named "sidepanel:<windowId>"
 const windowsWithSidePanel = new Set<number>()
+
+function publishSidePanelVisibility(windowId: number) {
+  const message = { type: "sidepanel-visibility", windowId, visible: windowsWithSidePanel.has(windowId) }
+  chrome.runtime.sendMessage(message, () => void chrome.runtime.lastError)
+}
+
+function setSidePanelOpen(windowId: number, open: boolean) {
+  if (windowsWithSidePanel.has(windowId) === open) {
+    return
+  }
+  if (open) {
+    windowsWithSidePanel.add(windowId)
+  } else {
+    windowsWithSidePanel.delete(windowId)
+  }
+  publishSidePanelVisibility(windowId)
+}
 
 chrome.runtime.onConnect.addListener(port => {
   if (!port.name.startsWith("sidepanel:")) {
     return
   }
   const windowId = parseInt(port.name.slice("sidepanel:".length), 10)
-  windowsWithSidePanel.add(windowId)
-  port.onDisconnect.addListener(() => windowsWithSidePanel.delete(windowId))
+  setSidePanelOpen(windowId, true)
+  port.onDisconnect.addListener(() => setSidePanelOpen(windowId, false))
 })
 
+// newer Chrome versions also tell when the side panel opens and closes
+chromeAny.sidePanel?.onOpened?.addListener((info: { windowId: number }) => setSidePanelOpen(info.windowId, true))
+chromeAny.sidePanel?.onClosed?.addListener((info: { windowId: number }) => setSidePanelOpen(info.windowId, false))
+chrome.windows.onRemoved.addListener(windowId => windowsWithSidePanel.delete(windowId))
+
+async function isSidePanelOpen(windowId: number): Promise<boolean> {
+  if (windowsWithSidePanel.has(windowId)) {
+    return true
+  }
+  // the worker may have been restarted: ask Chrome for open side panels
+  try {
+    const contexts = await chromeAny.runtime.getContexts?.({ contextTypes: ["SIDE_PANEL"], windowIds: [windowId] })
+    return (contexts?.length ?? 0) > 0
+  } catch (e) {
+    return false
+  }
+}
+
 // must be called right away, while the click or keyboard shortcut counts as a user action
-function toggleSidePanel(windowId: number | undefined) {
+function openSidePanel(windowId: number | undefined) {
   if (windowId === undefined || !chromeAny.sidePanel) {
     return
   }
-  if (windowsWithSidePanel.has(windowId) && chromeAny.sidePanel.close) {
-    chromeAny.sidePanel.close({ windowId }).catch((e: any) => console.error("Could not close Tabme side panel", e))
-  } else {
-    chromeAny.sidePanel.open({ windowId }).catch((e: any) => console.error("Could not open Tabme side panel", e))
+  chromeAny.sidePanel.open({ windowId })
+    .then(() => setSidePanelOpen(windowId, true))
+    .catch((e: any) => console.error("Could not open Tabme side panel", e))
+}
+
+function closeSidePanel(windowId: number | undefined) {
+  if (windowId === undefined || !chromeAny.sidePanel?.close) {
+    return
   }
+  chromeAny.sidePanel.close({ windowId })
+    .then(() => setSidePanelOpen(windowId, false))
+    .catch((e: any) => console.error("Could not close Tabme side panel", e))
 }
 
 // the click goes to action.onClicked only when Chrome doesn't open the panel by itself
 chromeAny.sidePanel?.setPanelBehavior({ openPanelOnActionClick: false }).catch(() => undefined)
-chromeAny.action?.onClicked.addListener((tab: chrome.tabs.Tab) => toggleSidePanel(tab.windowId))
+chromeAny.action?.onClicked.addListener((tab: chrome.tabs.Tab) => openSidePanel(tab.windowId))
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === "get-sidepanel-visibility") {
+    isSidePanelOpen(message.windowId).then(visible => sendResponse({ visible }))
+    return true // the response is sent later
+  }
+  if (message?.type === "close-sidepanel") {
+    closeSidePanel(message.windowId ?? sender.tab?.windowId)
+  }
+  return false
+})
+
+////////////////////////////////////////////////////////
+// inline Tabme (Alt+I): the dashboard in a pop-up over the current web page, like the store version.
+// The shortcut grants activeTab, so the script can be injected without access to all websites.
+// Pages where extensions can't run (chrome://, the Web Store, other Tabme pages...) get the Tabme tab instead.
+
+function canInjectInto(url: string | undefined): boolean {
+  if (!url || !/^(https?|file):/.test(url)) {
+    return false
+  }
+  return !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/.test(url)
+}
+
+function toggleInlineApp(tab: chrome.tabs.Tab | undefined) {
+  if (!tab?.id || isTabmeTab(tab)) {
+    return // a Tabme tab is already the dashboard
+  }
+  if (!canInjectInto(tab.url) || !chromeAny.scripting) {
+    openTabmeDashboard()
+    return
+  }
+  const tabId = tab.id
+  chromeAny.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const w = window as any
+      if (typeof w.__tabmeEmbedToggle === "function") {
+        w.__tabmeEmbedToggle()
+        return true
+      }
+      w.__tabmeEmbedPendingOpen = true // embed.js opens Tabme as soon as it's loaded
+      return false
+    }
+  }).then((results: { result?: boolean }[]) => {
+    if (!results?.[0]?.result) {
+      return chromeAny.scripting.executeScript({ target: { tabId }, files: ["js/embed.js"] })
+    }
+  }).catch((e: unknown) => {
+    console.log("inline Tabme is not available on this page", e)
+    openTabmeDashboard()
+  })
+}
 
 ////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json
 chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Tab) => {
   if (command === "open_tabme") {
     openTabmeDashboard()
-  } else if (command === "toggle_panel") {
-    if (tab && tab.id !== undefined && isTabmeTab(tab)) {
-      // the Tabme dashboard has its own Open tabs panel
-      chrome.runtime.sendMessage({ type: "toggle-tabs-panel", tabId: tab.id }, () => void chrome.runtime.lastError)
+  } else if (command === "open_inline_app") {
+    if (tab) {
+      toggleInlineApp(tab)
     } else {
-      toggleSidePanel(tab?.windowId)
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => toggleInlineApp(tabs[0]))
     }
+  } else if (command === "toggle_panel") {
+    // Alt+T is the same as a click on the toolbar icon
+    openSidePanel(tab?.windowId)
   }
 })
 

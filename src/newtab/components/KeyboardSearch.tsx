@@ -22,8 +22,12 @@ export function KeyboardSearch(props: {
 }) {
   const { dispatch } = useContext(DispatchContext)
   useEffect(() => {
+    // keys whose keydown reached the page: a browser shortcut (like Alt+I for the inline Tabme) swallows the
+    // keydown, and its key-up mustn't start a search
+    const pressedKeys = new Set<string>()
     const onKeyUp = (e: KeyboardEvent) => {
-      if (document.activeElement !== document.body) {
+      const wasPressed = pressedKeys.delete(e.key.toLowerCase())
+      if (document.activeElement !== document.body || !wasPressed) {
         return
       }
       if (e.ctrlKey || e.metaKey || e.altKey) {
@@ -40,6 +44,7 @@ export function KeyboardSearch(props: {
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
+      pressedKeys.add(e.key.toLowerCase())
       // Ctrl/Cmd + K or "/" — focus search
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault()

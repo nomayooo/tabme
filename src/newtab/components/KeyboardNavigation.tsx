@@ -1,6 +1,7 @@
+import { openBookmarkUrl } from "../helpers/inlineApp"
 import React, { useEffect, useState } from "react"
 import { IAppState } from "../state"
-import { findItemById, findTabByURL, isCustomActionItem } from "../helpers/utils"
+import { findItemById, isCustomActionItem } from "../helpers/utils"
 
 const TIP_KEY = "tabme-hide-arrow-keys-tip"
 const FOCUSED_CLASS = "keyboard-focused"
@@ -121,15 +122,7 @@ export function KeyboardNavigation(props: { appState: IAppState }) {
         e.preventDefault()
         const item = findItemById(props.appState, parseInt(el.dataset.id!, 10))
         if (item && item.url && !isCustomActionItem(item)) {
-          const tab = findTabByURL(item.url, props.appState.tabs)
-          if (tab?.id) {
-            chrome.tabs.update(tab.id, { active: true })
-            chrome.windows.update(tab.windowId, { focused: true })
-          } else if (props.appState.openBookmarksInNewTab || e.shiftKey) {
-            chrome.tabs.create({ url: item.url })
-          } else {
-            chrome.tabs.getCurrent(t => t?.id && chrome.tabs.update(t.id, { url: item.url }))
-          }
+          openBookmarkUrl(item.url, props.appState.tabs, props.appState.openBookmarksInNewTab || e.shiftKey)
         }
       } else if (e.key === "Escape") {
         setFocused(null)

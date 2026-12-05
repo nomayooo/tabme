@@ -4700,3 +4700,9 @@ body.section-resizing * {
 .grid {
     padding-left: 32px;
 }
+
+/* the browser's Tabme side panel is open: the handle's button is pressed (it closes the side panel) */
+.panel-handle--native-open .panel-handle__btn {
+    background-color: var(--accent-soft-color);
+    color: var(--accent-color);
+}
