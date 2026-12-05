@@ -45,17 +45,24 @@ export type TabGroupInfo = {
 }
 
 // colors of Chrome tab groups
+// Chrome's tab group colors, as the store version (1.61) shows them
 export const TAB_GROUP_COLORS: { [name: string]: string } = {
-  grey: "#9aa0a6",
-  blue: "#4c8bf5",
-  red: "#e8453c",
-  yellow: "#f9ab00",
-  green: "#1e8e3e",
-  pink: "#d01884",
-  purple: "#a142f4",
-  cyan: "#12b5cb",
-  orange: "#fa903e"
+  grey: "rgb(145, 145, 145)",
+  blue: "rgb(66, 133, 244)",
+  red: "rgb(234, 67, 53)",
+  yellow: "rgb(251, 188, 4)",
+  green: "rgb(52, 168, 83)",
+  pink: "rgb(249, 171, 211)",
+  purple: "rgb(161, 136, 229)",
+  cyan: "rgb(36, 176, 244)",
+  orange: "rgb(255, 138, 34)"
 }
+
+// background of a tab group's card in the Open tabs panel
+export const TAB_GROUP_TINTS: { [name: string]: string } = {}
+Object.keys(TAB_GROUP_COLORS).forEach(color => {
+  TAB_GROUP_TINTS[color] = TAB_GROUP_COLORS[color].replace("rgb(", "rgba(").replace(")", ", 0.15)")
+})
 
 export function getGroupId(tab: Tab): number {
   const groupId = (tab as any).groupId

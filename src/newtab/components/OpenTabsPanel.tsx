@@ -3,7 +3,7 @@ import { IFavorite, IFolder, IFolderItem } from "../helpers/types"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { convertTabToItem, createNewSection, genUniqId, getCurrentData, getFolderGradient, normalizeUrlForComparison } from "../helpers/utils"
 import { isTabmeTab } from "../helpers/isTabmeTab"
-import { getDuplicatedTabs, getGroupId, TAB_GROUP_COLORS, TabGroupInfo } from "../helpers/tabs"
+import { getDuplicatedTabs, getGroupId, TAB_GROUP_COLORS, TAB_GROUP_TINTS, TabGroupInfo } from "../helpers/tabs"
 import { DropdownMenu } from "./DropdownMenu"
 import { Favicon } from "./Favicon"
 import { InlineInput } from "./InlineInput"
@@ -319,7 +319,7 @@ export function OpenTabsPanel(props: {
                 className={"sp-tab draggable-item"
                 + (active ? " sp-tab--active" : "")
                 + (selectedTabIds.includes(tab.id!) ? " sp-tab--selected" : "")
-                + (getGroupId(tab) !== -1 && searchLC === "" ? " sp-tab--in-group" : "")}
+}
                 data-id={tab.id}
                 title={props.showUrlTooltips ? `${tab.title}\n${tab.url}` : undefined}
                 onContextMenu={e => openMenu(e, { kind: "tab", tabId: tab.id!, x: 0, y: 0 })}>
@@ -338,13 +338,15 @@ export function OpenTabsPanel(props: {
     </div>
   }
 
-  function renderGroupHeader(group: TabGroupInfo, count: number) {
+  // a Chrome tab group is a card tinted with the group's color, like the store version (1.61)
+  function renderGroupHeader(group: TabGroupInfo, groupTabs: Tab[]) {
     return <div key={"g" + group.id}
                 className="otp-group draggable-item"
                 data-id={GROUP_ID_OFFSET + group.id}
                 onContextMenu={e => openMenu(e, { kind: "group", groupId: group.id, x: 0, y: 0 })}>
-      <span className={"otp-group__arrow" + (group.collapsed ? "" : " otp-group__arrow--open")}>▸</span>
-      <span className="otp-group__dot" style={{ backgroundColor: TAB_GROUP_COLORS[group.color] ?? TAB_GROUP_COLORS.grey }}/>
+      <svg className={"otp-group__arrow" + (group.collapsed ? "" : " otp-group__arrow--open")} viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
+        <path d="M504-480 320-664l56-56 240 240-240 240-56-56z"/>
+      </svg>
       {renamingGroupId === group.id
         ? <InlineInput className="otp-group__input"
                        initValue={group.title}
@@ -355,9 +357,13 @@ export function OpenTabsPanel(props: {
                        }}
                        onCancel={() => setRenamingGroupId(undefined)}/>
         : <span className="otp-group__title" onDoubleClick={() => setRenamingGroupId(group.id)}>{group.title || "Unnamed group"}</span>}
-      <span className="otp-group__count">{count}</span>
-      <button className="otp-icon-btn" title="Group actions"
+      <button className="otp-group__btn otp-group__btn--menu" title="Group actions"
               onClick={e => openMenu(e, { kind: "group", groupId: group.id, x: 0, y: 0 })}>⋯</button>
+      <button className="otp-group__btn otp-group__btn--close" title="Close group"
+              onClick={e => {
+                e.stopPropagation()
+                chrome.tabs.remove(groupTabs.map(t => t.id!))
+              }}><IconClose size={17}/></button>
     </div>
   }
 
@@ -368,18 +374,35 @@ export function OpenTabsPanel(props: {
     if (searchLC !== "") {
       visibleTabs.filter(t => t.windowId === windowId).sort((a, b) => a.index - b.index).forEach(t => rows.push(renderTab(t)))
     } else {
-      let lastGroupId = -1
+      // tabs of a group are rendered inside the group's card
+      let groupBox: { group: TabGroupInfo, rows: React.ReactNode[] } | undefined
+      const closeGroupBox = () => {
+        if (groupBox) {
+          const { group } = groupBox
+          rows.push(<div key={"gb" + group.id}
+                         className={"otp-group-box" + (group.collapsed ? " otp-group-box--collapsed" : "")}
+                         style={{ backgroundColor: TAB_GROUP_TINTS[group.color] ?? TAB_GROUP_TINTS.grey }}>
+            {groupBox.rows}
+          </div>)
+          groupBox = undefined
+        }
+      }
       all.filter(t => !t.pinned).forEach(tab => {
         const groupId = getGroupId(tab)
         const group = groupId !== -1 ? groupsById.get(groupId) : undefined
-        if (group && groupId !== lastGroupId) {
-          rows.push(renderGroupHeader(group, all.filter(t => getGroupId(t) === groupId).length))
+        if (groupBox && groupBox.group.id !== groupId) {
+          closeGroupBox()
         }
-        lastGroupId = groupId
-        if (!group || !group.collapsed) {
+        if (group && !groupBox) {
+          groupBox = { group, rows: [renderGroupHeader(group, all.filter(t => getGroupId(t) === groupId))] }
+        }
+        if (!group) {
           rows.push(renderTab(tab))
+        } else if (!group.collapsed) {
+          groupBox!.rows.push(renderTab(tab))
         }
       })
+      closeGroupBox()
     }
     if (searchLC !== "" && rows.length === 0) {
       return null
