@@ -306,7 +306,7 @@ export type FoldersAction =
   | { type: Action.AddSection; spaceId: number; sectionId: number }
   | { type: Action.UpdateSection; spaceId: number; row: number; changes: Partial<Omit<ISection, "id">> }
   | { type: Action.DeleteSection; spaceId: number; row: number }
-  | { type: Action.MoveSection; spaceId: number; row: number; direction: -1 | 1 };
+  | { type: Action.MoveSection; spaceId: number; row: number; toRow: number }; // toRow: its index after the move
 
 export type GridDropTarget =
   | { kind: "before-folder"; folderId: number }
@@ -1200,22 +1200,27 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
 
     case Action.MoveSection: {
       const space = state.spaces.find(s => s.id === action.spaceId)
-      const other = action.row + action.direction
-      if (!space?.sections || other < 0 || other >= space.sections.length) {
+      const from = action.row
+      const to = action.toRow
+      if (!space?.sections || from === to || from < 0 || to < 0 || from >= space.sections.length || to >= space.sections.length) {
         return state
       }
-      const swap = (r: number) => r === action.row ? other : r === other ? action.row : r
+      // the new row of every row: the moved one goes to "to", the ones in between shift by one
+      const remap = (r: number) => r === from ? to
+        : from < to && r > from && r <= to ? r - 1
+          : from > to && r >= to && r < from ? r + 1
+            : r
       const sections = [...space.sections]
-      sections[action.row] = space.sections[other]
-      sections[other] = space.sections[action.row]
+      const [moved] = sections.splice(from, 1)
+      sections.splice(to, 0, moved)
       const columnSpans: { [key: string]: number } = {}
       Object.keys(space.columnSpans ?? {}).forEach(key => {
         const [r, c] = key.split(":").map(Number)
-        columnSpans[`${swap(r)}:${c}`] = space.columnSpans![key]
+        columnSpans[`${remap(r)}:${c}`] = space.columnSpans![key]
       })
       return {
         ...state,
-        folders: state.folders.map(f => f.spaceId === space.id && f.grid ? { ...f, grid: { row: swap(f.grid.row), col: f.grid.col } } : f),
+        folders: state.folders.map(f => f.spaceId === space.id && f.grid ? { ...f, grid: { row: remap(f.grid.row), col: f.grid.col } } : f),
         spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections, columnSpans } : s)
       }
     }

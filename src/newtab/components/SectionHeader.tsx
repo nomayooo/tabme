@@ -1,8 +1,9 @@
-import React, { useContext, useState } from "react"
+import React, { useContext, useEffect, useRef, useState } from "react"
 import { ISection } from "../helpers/types"
 import { Action, DispatchContext, MAX_SECTION_COLUMNS, SECTION_COLORS } from "../state"
 import { showMessageWithUndo } from "../helpers/actions"
 import { DropdownMenu } from "./DropdownMenu"
+import { runSectionDrag } from "../helpers/gridDragAndDrop"
 import { InlineInput } from "./InlineInput"
 import { IconMore, IconPlus } from "./Icons"
 
@@ -16,9 +17,30 @@ export function SectionHeader(props: {
   sectionsCount: number
   inEdit: boolean
   onAddFolder: () => void
+  draggable: boolean // false while searching: some sections are hidden then
 }) {
   const { dispatch } = useContext(DispatchContext)
   const [showMenu, setShowMenu] = useState<boolean>(false)
+  const stopDrag = useRef<() => void>()
+
+  useEffect(() => () => stopDrag.current?.(), [])
+
+  // drag the section by its title bar (not by its buttons or the title input)
+  function onMouseDown(e: React.MouseEvent<HTMLDivElement>) {
+    if (e.button !== 0 || !props.draggable || props.inEdit
+      || (e.target as HTMLElement).closest("button, input, label, .dropdown-menu")) {
+      return
+    }
+    e.preventDefault()
+    const sectionEl = e.currentTarget.closest(".grid-section") as HTMLElement | null
+    if (!sectionEl) {
+      return
+    }
+    stopDrag.current?.()
+    stopDrag.current = runSectionDrag(e, sectionEl, (row, toRow) => {
+      dispatch({ type: Action.MoveSection, spaceId: props.spaceId, row, toRow })
+    })
+  }
 
   function update(changes: Partial<Omit<ISection, "id">>) {
     dispatch({ type: Action.UpdateSection, spaceId: props.spaceId, row: props.row, changes })
@@ -42,7 +64,7 @@ export function SectionHeader(props: {
 
   function onMove(direction: -1 | 1) {
     setShowMenu(false)
-    dispatch({ type: Action.MoveSection, spaceId: props.spaceId, row: props.row, direction })
+    dispatch({ type: Action.MoveSection, spaceId: props.spaceId, row: props.row, toRow: props.row + direction })
   }
 
   function onDelete() {
@@ -55,7 +77,10 @@ export function SectionHeader(props: {
 
   const isCustomColor = !!props.section.color && !SECTION_COLORS.includes(props.section.color)
 
-  return <div className="grid-section__header" onContextMenu={e => {
+  return <div className={"grid-section__header" + (props.draggable ? " grid-section__header--draggable" : "")}
+              title={props.draggable ? "Drag to move the section" : undefined}
+              onMouseDown={onMouseDown}
+              onContextMenu={e => {
     e.preventDefault()
     setShowMenu(!showMenu)
   }}>

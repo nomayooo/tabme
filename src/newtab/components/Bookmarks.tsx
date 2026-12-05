@@ -556,6 +556,7 @@ export function Bookmarks(props: {
       return <div className={"grid-section" + (section?.columns === undefined ? " grid-section--full" : "")}
                   key={section?.id ?? `row-${row}`}
                   data-section-id={section?.id}
+                  data-row={row}
                   style={{ background: getSectionBackground(section?.color) }}>
         {section
           ? <SectionHeader section={section}
@@ -563,6 +564,7 @@ export function Bookmarks(props: {
                            row={row}
                            sectionsCount={sections!.length}
                            inEdit={props.appState.itemInEdit === section.id}
+                           draggable={!filtering}
                            onAddFolder={() => onStartCreatingFolder(row)}/>
           : null}
         {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section?.columns ?? 1)}

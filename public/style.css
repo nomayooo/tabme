@@ -4570,3 +4570,24 @@ body.grid-dragging .grid-add-section {
 .grid-add-section {
     white-space: nowrap;
 }
+
+/* dragging a section by its title bar */
+.grid-section__header--draggable {
+    cursor: grab;
+}
+
+body.grid-dragging,
+body.grid-dragging * {
+    cursor: grabbing !important;
+}
+
+.section-dad-dummy {
+    border-radius: 12px;
+    background-color: var(--background-color);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+    pointer-events: none;
+}
+
+.section-dad-dummy .grid-section__btn {
+    display: none;
+}
