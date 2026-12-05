@@ -1,3 +1,4 @@
+import { isInlineApp, openBookmarkUrl } from "../helpers/inlineApp"
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
 import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
@@ -137,17 +138,7 @@ export function Bookmarks(props: {
             //TODO fix bug of not updating bold items when move to new tab in new window
           } else {
             // open in the same tab or switch to already opened
-            const tab = props.appState.tabs.find(t => t.url === targetItem.url)
-            if (tab && tab.id) {
-              chrome.tabs.update(tab.id, { active: true })
-              chrome.windows.update(tab.windowId, { focused: true })
-            } else if (props.appState.openBookmarksInNewTab) {
-              chrome.tabs.create({ url: targetItem.url })
-            } else {
-              chrome.tabs.getCurrent(t => {
-                chrome.tabs.update(t?.id!, { url: targetItem.url })
-              })
-            }
+            openBookmarkUrl(targetItem.url!, props.appState.tabs, props.appState.openBookmarksInNewTab)
           }
           clearPressedKeys()
         }
@@ -652,7 +643,7 @@ export function Bookmarks(props: {
           <div className="search-box search-box--board">
             <IconSearch size={16} className="search-box__icon"/>
             <input className="search"
-                   autoFocus={true}
+                   autoFocus={!isInlineApp /* Alt+I would type an "i" into it: typing on the board searches too */}
                    type="text"
                    placeholder="Search saved tabs"
                    value={props.appState.search}

@@ -7,6 +7,7 @@ module.exports = {
 		newtab: path.join(srcDir, "newtab/newtab.tsx"),
 		mini: path.join(srcDir, "mini/mini.tsx"), // popup and side panel
 		background: path.join(srcDir, "background.ts"),
+		embed: path.join(srcDir, "embed/embed.ts"), // inline Tabme (Alt+I), injected into web pages
 	},
 	output: {
 		path: path.join(__dirname, "../dist/js"),
@@ -15,8 +16,8 @@ module.exports = {
 	optimization: {
 		splitChunks: {
 			name: "vendor",
-			// the background service worker loads only js/background.js, so it must not depend on vendor.js
-			chunks: (chunk) => chunk.name !== "background",
+			// the background service worker and the injected embed script load alone, so they must not depend on vendor.js
+			chunks: (chunk) => chunk.name !== "background" && chunk.name !== "embed",
 		},
 	},
 	module: {

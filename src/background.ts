@@ -106,10 +106,58 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 })
 
 ////////////////////////////////////////////////////////
+// inline Tabme (Alt+I): the dashboard in a pop-up over the current web page, like the store version.
+// The shortcut grants activeTab, so the script can be injected without access to all websites.
+// Pages where extensions can't run (chrome://, the Web Store, other Tabme pages...) get the Tabme tab instead.
+
+function canInjectInto(url: string | undefined): boolean {
+  if (!url || !/^(https?|file):/.test(url)) {
+    return false
+  }
+  return !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/.test(url)
+}
+
+function toggleInlineApp(tab: chrome.tabs.Tab | undefined) {
+  if (!tab?.id || isTabmeTab(tab)) {
+    return // a Tabme tab is already the dashboard
+  }
+  if (!canInjectInto(tab.url) || !chromeAny.scripting) {
+    openTabmeDashboard()
+    return
+  }
+  const tabId = tab.id
+  chromeAny.scripting.executeScript({
+    target: { tabId },
+    func: () => {
+      const w = window as any
+      if (typeof w.__tabmeEmbedToggle === "function") {
+        w.__tabmeEmbedToggle()
+        return true
+      }
+      w.__tabmeEmbedPendingOpen = true // embed.js opens Tabme as soon as it's loaded
+      return false
+    }
+  }).then((results: { result?: boolean }[]) => {
+    if (!results?.[0]?.result) {
+      return chromeAny.scripting.executeScript({ target: { tabId }, files: ["js/embed.js"] })
+    }
+  }).catch((e: unknown) => {
+    console.log("inline Tabme is not available on this page", e)
+    openTabmeDashboard()
+  })
+}
+
+////////////////////////////////////////////////////////
 // keyboard shortcuts, see "commands" in manifest.json
 chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Tab) => {
   if (command === "open_tabme") {
     openTabmeDashboard()
+  } else if (command === "open_inline_app") {
+    if (tab) {
+      toggleInlineApp(tab)
+    } else {
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => toggleInlineApp(tabs[0]))
+    }
   } else if (command === "toggle_panel") {
     // Alt+T is the same as a click on the toolbar icon
     openSidePanel(tab?.windowId)

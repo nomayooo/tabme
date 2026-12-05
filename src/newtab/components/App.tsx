@@ -8,6 +8,7 @@ import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
 import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer, isLocalPanelHidden } from "../state"
 import { onTabsChanged, queryTabGroups } from "../helpers/tabs"
+import { closeInlineApp, escapeClosesInlineApp, isInlineApp } from "../helpers/inlineApp"
 
 let globalAppState: IAppState
 
@@ -70,7 +71,7 @@ export function App() {
       }
     }
     chrome.windows.getCurrent(win => {
-      if (win.id === undefined) {
+      if (win.id === undefined || isInlineApp) {
         return
       }
       const requestVisibility = () => {
@@ -128,6 +129,18 @@ export function App() {
         dispatch({ type: Action.UpdateAppState, newState: { saveFailed: !success } })
       }
     })
+
+    if (isInlineApp) {
+      // the inline Tabme (Alt+I) over a web page: Escape closes it unless a menu, dialog or field takes the key.
+      // Checked in the capture phase, before those handlers close what's open.
+      document.body.classList.add("inlineapp")
+      window.addEventListener("keydown", (e) => {
+        if (escapeClosesInlineApp(e, globalAppState.search)) {
+          e.preventDefault()
+          closeInlineApp("escape")
+        }
+      }, true)
+    }
 
     // Enable Dev mode via browser console
     window.devMode = () => {

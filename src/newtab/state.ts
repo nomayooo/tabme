@@ -1,3 +1,4 @@
+import { isInlineApp } from "./helpers/inlineApp"
 import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISection, ISpace, IStickyNote } from "./helpers/types"
 import { TabGroupInfo } from "./helpers/tabs"
 import { applyTheme, filterItemsBySearch, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
@@ -1502,5 +1503,6 @@ export function executeCustomAction(actionUrl: string, dispatch: ActionDispatche
 }
 // the Open tabs panel of the dashboard is hidden: closed by the user, or replaced by the browser's side panel
 export function isLocalPanelHidden(appState: IAppState): boolean {
-  return appState.sidebarCollapsed || appState.nativePanelOpen || appState.panelHiddenByNative
+  // the inline Tabme (Alt+I on a web page) has no Open tabs panel, like the store version
+  return isInlineApp || appState.sidebarCollapsed || appState.nativePanelOpen || appState.panelHiddenByNative
 }

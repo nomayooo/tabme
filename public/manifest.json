@@ -25,6 +25,12 @@
     "_execute_action": {
       "description": "Open Tabme side panel (toolbar icon)"
     },
+    "open_inline_app": {
+      "description": "Open Tabme on the current page",
+      "suggested_key": {
+        "default": "Alt+I"
+      }
+    },
     "toggle_panel": {
       "description": "Open the Tabme side panel",
       "suggested_key": {
@@ -48,6 +54,18 @@
     "tabs",
     "tabGroups",
     "sidePanel",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "scripting",
+    "activeTab"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "newtab.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
   ]
 }

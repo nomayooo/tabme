@@ -4,6 +4,7 @@ import { createFolder, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage 
 import { normalizeUrlForComparison } from "../helpers/utils"
 import { NEW_FOLDER_ID, OpenTabsPanel, SaveTabsRequest } from "./OpenTabsPanel"
 import { IconClose } from "./Icons"
+import { isInlineApp } from "../helpers/inlineApp"
 
 /**
  * Open tabs panel at the edge of the board. When it's closed, a handle at the edge opens it again (Alt+T).
@@ -26,6 +27,10 @@ export function Sidebar(props: {
     } else {
       dispatch({ type: Action.UpdateAppState, newState: { sidebarCollapsed: true } })
     }
+  }
+
+  if (isInlineApp) {
+    return null
   }
 
   if (isLocalPanelHidden(appState)) {
