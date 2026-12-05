@@ -6,7 +6,7 @@ import { KeyboardSearch } from "./KeyboardSearch"
 import { filterIrrelevantHistory, tryToCreateWelcomeFolder } from "../helpers/utils"
 import { showMessage } from "../helpers/actions"
 import { Welcome } from "./Welcome"
-import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer } from "../state"
+import { Action, DispatchContext, getBC, getInitAppState, IAppState, loadExternalChanges, onSaveResult, stateReducer, isLocalPanelHidden } from "../state"
 import { onTabsChanged, queryTabGroups } from "../helpers/tabs"
 
 let globalAppState: IAppState
@@ -60,15 +60,34 @@ export function App() {
     queryTabGroups(tabGroups => dispatch({ type: Action.UpdateAppState, newState: { tabGroups } }))
     onTabsChanged(refreshTabs)
 
-    // Alt+T (handled by the background worker) opens and closes the panel of this Tabme tab
-    chrome.runtime.onMessage.addListener((message) => {
-      if (message?.type === "toggle-tabs-panel") {
-        chrome.tabs.getCurrent(tab => {
-          if (tab?.id === message.tabId) {
-            dispatch({ type: Action.UpdateAppState, newState: { sidebarCollapsed: !globalAppState.sidebarCollapsed } })
+    // the browser's Tabme side panel (toolbar icon, Alt+T): while it's open in this window, the dashboard's own panel
+    // is hidden, so there are never two panels (like the store version)
+    const onSidePanelVisibility = (visible: boolean) => {
+      if (visible) {
+        dispatch({ type: Action.UpdateAppState, newState: { nativePanelOpen: true, panelHiddenByNative: true } })
+      } else if (globalAppState.nativePanelOpen) {
+        dispatch({ type: Action.UpdateAppState, newState: { nativePanelOpen: false } })
+      }
+    }
+    chrome.windows.getCurrent(win => {
+      if (win.id === undefined) {
+        return
+      }
+      const requestVisibility = () => {
+        chrome.runtime.sendMessage({ type: "get-sidepanel-visibility", windowId: win.id }, (response) => {
+          if (!chrome.runtime.lastError && typeof response?.visible === "boolean") {
+            onSidePanelVisibility(response.visible)
           }
         })
       }
+      chrome.runtime.onMessage.addListener((message) => {
+        if (message?.type === "sidepanel-visibility" && message.windowId === win.id) {
+          onSidePanelVisibility(message.visible)
+        }
+      })
+      requestVisibility()
+      window.addEventListener("focus", requestVisibility)
+      document.addEventListener("visibilitychange", () => !document.hidden && requestVisibility())
     })
 
     chrome.runtime.sendMessage({ type: "get-last-active-tabs" }, function(response) {
@@ -119,7 +138,7 @@ export function App() {
 
   return (
     <DispatchContext.Provider value={{ dispatch }}>
-      <div className={"app app--panel-" + appState.panelPosition + (appState.sidebarCollapsed ? " collapsible-sidebar" : "")}>
+      <div className={"app app--panel-" + appState.panelPosition + (isLocalPanelHidden(appState) ? " collapsible-sidebar" : "")}>
         <Notification appState={appState}/>
         {
           appState.page === "import"

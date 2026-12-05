@@ -3,7 +3,8 @@ import { IFolderItem } from "../helpers/types"
 import { blurSearch, findDuplicateItemIds, findItemById, genUniqId, getRandomHEXColor, hasItemsToHighlight, isCustomActionItem } from "../helpers/utils"
 import {
   Action, DEFAULT_COLUMN_SPAN, DispatchContext, estimateFolderHeight, executeCustomAction, folderMatchesFilter, getColumnSpan, getCurrentSpace, getSpaceFolders, IAppState,
-  isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving
+  isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving,
+  isLocalPanelHidden
 } from "../state"
 import { runGridFolderDrag } from "../helpers/gridDragAndDrop"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
@@ -48,7 +49,7 @@ export function Bookmarks(props: {
     const spaceId = props.appState.currentSpaceId
     if (props.appState.folders.some(f => f.spaceId === spaceId && !f.grid)) {
       // measured from the window, because the panel may still be sliding in
-      const panelWidth = props.appState.sidebarCollapsed ? 0 : (document.querySelector(".app-sidebar") as HTMLElement | null)?.offsetWidth ?? PANEL_WIDTH
+      const panelWidth = isLocalPanelHidden(props.appState) ? 0 : (document.querySelector(".app-sidebar") as HTMLElement | null)?.offsetWidth ?? PANEL_WIDTH
       const width = window.innerWidth - panelWidth
       dispatch({ type: Action.EnsureGrid, spaceId, capacity: Math.floor((width - 40) / (COLUMN_BASE_WIDTH + DEFAULT_COLUMN_SPAN * COLUMN_SPAN_STEP)) })
     }

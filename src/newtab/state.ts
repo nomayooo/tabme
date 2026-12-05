@@ -77,6 +77,11 @@ export type IAppState = {
   duplicateIds: number[], // duplicated bookmarks highlighted before removing them
   showNotUsed: boolean;
   sidebarCollapsed: boolean; // stored
+  // the Tabme side panel of the browser is open in the window of this dashboard: the dashboard hides its own panel
+  nativePanelOpen: boolean
+  // the dashboard's panel was hidden because the side panel opened; it stays hidden after the side panel closes
+  // until it's opened again with its button (like the store version)
+  panelHiddenByNative: boolean
   colorTheme?: ColorTheme; // stored
   sidebarHovered: boolean; // for hover effects
   sidebarItemDragging: boolean // this flag is not used. But decided to not delete it in case need it in the future
@@ -121,6 +126,8 @@ let initState: IAppState = {
   duplicateIds: [],
   showNotUsed: false,
   sidebarCollapsed: false, //should be named "sidebarCollapsable"
+  nativePanelOpen: false,
+  panelHiddenByNative: false,
   sidebarHovered: false,
   sidebarItemDragging: false,
   devMode: false, //process.env.NODE_ENV === "development",
@@ -1492,4 +1499,8 @@ export function executeCustomAction(actionUrl: string, dispatch: ActionDispatche
     // open bookmarks importing
     dispatch({ type: Action.UpdateAppState, newState: { page: "import" } })
   }
+}
+// the Open tabs panel of the dashboard is hidden: closed by the user, or replaced by the browser's side panel
+export function isLocalPanelHidden(appState: IAppState): boolean {
+  return appState.sidebarCollapsed || appState.nativePanelOpen || appState.panelHiddenByNative
 }
