@@ -2,6 +2,7 @@ import { GridDropTarget } from "../state"
 
 const DAD_THRESHOLD = 4
 const GUTTER_HIT_PADDING = 12
+const FIRST_GUTTER_EXTRA = 40 // the first gutter reaches into the empty space before the folders of the column
 const SCROLL_ZONE = 60
 const SCROLL_SPEED = 12
 
@@ -123,9 +124,14 @@ export function runGridFolderDrag(
     const gutters = Array.from(document.querySelectorAll(".grid-gutter")) as HTMLElement[]
     for (const gutter of gutters) {
       const r = gutter.getBoundingClientRect()
-      if (x >= r.left - GUTTER_HIT_PADDING && x <= r.right + GUTTER_HIT_PADDING && y >= r.top && y <= r.bottom) {
+      // the first gutter of a row is left of the folders' own margin (even off the screen): its zone and line are in
+      // the empty space before the first folder
+      const first = gutter.dataset.col === "0"
+      const right = r.right + (first ? FIRST_GUTTER_EXTRA : GUTTER_HIT_PADDING)
+      if (x >= r.left - GUTTER_HIT_PADDING && x <= right && y >= r.top && y <= r.bottom) {
         setGap(undefined, "marginTop")
-        showLine(r.left + r.width / 2 - 2, r.top + 10, 4, Math.max(40, r.height - 20))
+        const lineX = first ? Math.max(r.left + r.width / 2, right - 14) : r.left + r.width / 2
+        showLine(lineX - 2, r.top + 10, 4, Math.max(40, r.height - 20))
         return { kind: "new-column", row: parseInt(gutter.dataset.row!, 10), col: parseInt(gutter.dataset.col!, 10) }
       }
     }
