@@ -1,4 +1,5 @@
 import React, { useEffect } from "react"
+import { useShortcuts } from "../helpers/shortcuts"
 
 const SHORTCUTS: [string, string][] = [
   ["Start typing", "Search saved tabs"],
@@ -13,10 +14,6 @@ const SHORTCUTS: [string, string][] = [
   ["Double-click empty area", "Add sticky note"]
 ]
 
-const BROWSER_SHORTCUTS: [string, string][] = [
-  ["Alt + T", "Open or close the Tabme side panel"],
-  ["Alt + U", "Open Tabme dashboard"]
-]
 
 const shortcutRows = (list: [string, string][]) => list.map(([keys, action]) => (
   <div key={keys + action} className="shortcuts__row">
@@ -26,10 +23,17 @@ const shortcutRows = (list: [string, string][]) => list.map(([keys, action]) => 
 ))
 
 export function ShortcutsList() {
+  // the browser shortcuts as they are set in the browser (they can be changed there)
+  const shortcuts = useShortcuts()
+  const browserShortcuts: [string, string][] = ([
+    [shortcuts.open_inline_app, "Open Tabme on the current page"],
+    [shortcuts.toggle_panel, "Open or close the Tabme side panel"],
+    [shortcuts.open_tabme, "Open Tabme dashboard"]
+  ] as [string | undefined, string][]).map(([keys, action]) => [keys || "Not set", action])
   return <>
     <div className="shortcuts">{shortcutRows(SHORTCUTS)}</div>
-    <p className="modal__tip">In the browser (change them at chrome://extensions/shortcuts):</p>
-    <div className="shortcuts">{shortcutRows(BROWSER_SHORTCUTS)}</div>
+    <p className="modal__tip">In the browser (change them at {/Edg\//.test(navigator.userAgent) ? "edge" : "chrome"}://extensions/shortcuts):</p>
+    <div className="shortcuts">{shortcutRows(browserShortcuts)}</div>
   </>
 }
 

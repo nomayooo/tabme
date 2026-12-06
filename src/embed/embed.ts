@@ -253,6 +253,9 @@ function init() {
   let websiteAccess = false
   let sidePanelOpen = false
   let sidePanelSide: "left" | "right" = "right"
+  // the browser shortcuts as they are set in the browser (from the background: content scripts can't read them)
+  let shortcuts: { open_inline_app?: string, toggle_panel?: string } = {}
+  const withKeys = (text: string, keys: string | undefined) => keys ? `${text} (${keys})` : text
 
   function handleButton(className: string, iconSvg: string, onClick: () => void) {
     const button = document.createElement("button")
@@ -301,11 +304,11 @@ function init() {
     target.classList.toggle("side-right", sidePanelSide !== "left")
     const inlineButton = target.querySelector(".edge-handle__button--inline") as HTMLElement
     inlineButton.classList.toggle("active", inlineOpen)
-    inlineButton.title = (inlineOpen ? "Close" : "Open") + " Tabme dashboard (Alt+I)"
+    inlineButton.title = withKeys((inlineOpen ? "Close" : "Open") + " Tabme dashboard", shortcuts.open_inline_app)
     inlineButton.setAttribute("aria-pressed", String(inlineOpen))
     const panelButton = target.querySelector(".edge-handle__button--sidepanel") as HTMLElement
     panelButton.classList.toggle("active", sidePanelOpen)
-    panelButton.title = (sidePanelOpen ? "Close" : "Open") + " Tabme side panel (Alt+T)"
+    panelButton.title = withKeys((sidePanelOpen ? "Close" : "Open") + " Tabme side panel", shortcuts.toggle_panel)
     panelButton.setAttribute("aria-pressed", String(sidePanelOpen))
   }
 
@@ -317,6 +320,7 @@ function init() {
       websiteAccess = !!state.access
       sidePanelOpen = !!state.visible
       sidePanelSide = state.side === "left" ? "left" : "right"
+      shortcuts = state.shortcuts || {}
       renderHandle()
     })
   }

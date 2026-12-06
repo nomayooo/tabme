@@ -1,3 +1,4 @@
+import { useShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useEffect, useState } from "react"
 import { Action, DispatchContext, getSpaceFolders, IAppState, isLocalPanelHidden } from "../state"
 import { createFolder, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage } from "../helpers/actions"
@@ -15,6 +16,7 @@ export function Sidebar(props: {
 }) {
   const { dispatch } = useContext(DispatchContext)
   const { appState } = props
+  const shortcuts = useShortcuts()
   const edgeHandleOn = useEdgeHandleSetting()
 
   // like the store version: while the browser's side panel is open, the button closes it; otherwise it opens or
@@ -37,7 +39,8 @@ export function Sidebar(props: {
 
   const panelHidden = isLocalPanelHidden(appState)
   const panelOpen = appState.nativePanelOpen || !panelHidden
-  const panelTitle = (panelOpen ? "Close" : "Open") + " Tabme side panel (Alt+T)"
+  const panelTitle = withShortcut((panelOpen ? "Close" : "Open") + " Tabme side panel", shortcuts.toggle_panel)
+  const inlineTitle = withShortcut("Tabme dashboard is already open", shortcuts.open_inline_app) + "."
   const panelIcon = <svg className="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
     <path d={appState.panelPosition === "left" ? "M9.5 4.5v15" : "M14.5 4.5v15"}/>
@@ -50,9 +53,9 @@ export function Sidebar(props: {
       <div className="newtab-edge-handle__bar">
         <div className="newtab-edge-handle__grip"/>
         <div className="newtab-edge-handle__actions">
-          <span className="newtab-edge-handle__tooltip-target" title="Tabme dashboard is already open (Alt+I).">
+          <span className="newtab-edge-handle__tooltip-target" title={inlineTitle}>
             <button type="button" className="newtab-edge-handle__button newtab-edge-handle__button--inline" disabled
-                    aria-label="Tabme dashboard is already open (Alt+I).">
+                    aria-label={inlineTitle}>
               <svg viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true">
                 <path d="M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h480q33 0 56.5 23.5T800-800v640q0 33-23.5 56.5T720-80H240Zm0-80h480v-640h-80v280l-100-60-100 60v-280H240v640Zm0 0v-640 640Zm200-360 100-60 100 60-100-60-100 60Z"/>
               </svg>
@@ -122,7 +125,7 @@ export function Sidebar(props: {
         search={appState.tabSearch}
         onSearchChange={(value) => dispatch({ type: Action.UpdateAppState, newState: { tabSearch: value } })}
         headerButtons={
-          <button id="toggle-sidebar-btn" className="btn__icon btn__collapse-sidebar" title="Close Tabme side panel (Alt+T)" onClick={onTogglePanel}>
+          <button id="toggle-sidebar-btn" className="btn__icon btn__collapse-sidebar" title={withShortcut("Close Tabme side panel", shortcuts.toggle_panel)} onClick={onTogglePanel}>
             <IconClose size={22}/>
           </button>
         }

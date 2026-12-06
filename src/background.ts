@@ -126,8 +126,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message?.type === "edge-handle-get-state") {
     const windowId = sender.tab?.windowId
-    Promise.all([hasWebsiteAccess(), windowId !== undefined ? isSidePanelOpen(windowId) : false, getSidePanelSide()])
-      .then(([access, visible, side]) => sendResponse({ access, visible, side }))
+    Promise.all([hasWebsiteAccess(), windowId !== undefined ? isSidePanelOpen(windowId) : false, getSidePanelSide(), getShortcutKeys()])
+      .then(([access, visible, side, shortcuts]) => sendResponse({ access, visible, side, shortcuts }))
     return true
   }
   return false
@@ -137,6 +137,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // inline Tabme (Alt+I): the dashboard in a pop-up over the current web page, like the store version.
 // The shortcut grants activeTab, so the script can be injected without access to all websites.
 // Pages where extensions can't run (chrome://, the Web Store, other Tabme pages...) get the Tabme tab instead.
+
+// the browser shortcuts, for the titles of the side handle's buttons (they can be changed in the browser)
+function getShortcutKeys(): Promise<{ [name: string]: string }> {
+  return new Promise(resolve => chrome.commands.getAll(commands => {
+    const keys: { [name: string]: string } = {}
+    ;(commands || []).forEach(c => c.name && (keys[c.name] = c.shortcut || ""))
+    resolve(keys)
+  }))
+}
 
 function canInjectInto(url: string | undefined): boolean {
   if (!url || !/^(https?|file):/.test(url)) {

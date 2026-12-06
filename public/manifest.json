@@ -28,13 +28,15 @@
     "open_inline_app": {
       "description": "Open Tabme on the current page",
       "suggested_key": {
-        "default": "Alt+I"
+        "default": "Ctrl+Q",
+        "mac": "MacCtrl+Q"
       }
     },
     "toggle_panel": {
       "description": "Open the Tabme side panel",
       "suggested_key": {
-        "default": "Alt+T"
+        "default": "Ctrl+Shift+Q",
+        "mac": "MacCtrl+Shift+Q"
       }
     },
     "open_tabme": {
