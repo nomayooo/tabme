@@ -4922,3 +4922,10 @@ body.section-resizing * {
     visibility: visible;
     cursor: pointer;
 }
+
+/* takes the place of the removed "⋯" button of bookmarks, so their icons stay aligned with the folder */
+.folder-item__menu-spacer {
+    flex-shrink: 0;
+    width: 22px;
+    margin-right: 4px;
+}

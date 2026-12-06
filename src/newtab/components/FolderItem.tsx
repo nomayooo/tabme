@@ -172,13 +172,13 @@ export function FolderItem(props: {
         </DropdownMenu>
       ) : null}
 
-      {/* bookmarks have no "⋯" button: their menu opens with a right click */}
+      {/* bookmarks have no "⋯" button (their menu opens with a right click), a spacer keeps them aligned */}
       {props.item.isSection
         ? <button className="folder-item__menu"
                   title="Group menu"
                   onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/>
         </button>
-        : null}
+        : <span className="folder-item__menu-spacer"/>}
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
            title={props.appState.showUrlTooltips && !props.item.isSection ? `${props.item.title}\n${props.item.url}` : undefined}
