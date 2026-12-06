@@ -21,6 +21,10 @@ the commands to check it out and build it locally, each command in its own `bash
 4. Then: load the `dist` folder with **Load unpacked** in `chrome://extensions`
    (or press the reload icon on the Tabme card if it is already loaded).
 
+Also send a message to the user's Claude session titled **"Local"** (it runs on the user's own
+computer, in their `tabme` folder) telling it a feature is ready and to fetch, check out, pull and build
+the branch with the commands above, then reply with whether the build succeeded.
+
 ## Project notes
 
 - Build: `npm run build` (webpack, output in `dist/`). Tests: `npm run test`.
