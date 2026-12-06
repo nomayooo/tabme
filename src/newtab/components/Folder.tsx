@@ -7,12 +7,16 @@ import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
+import { Favicon } from "./Favicon"
+import { isInlineApp, useHostPage } from "../helpers/inlineApp"
+import { convertTabToItem, normalizeUrlForComparison } from "../helpers/utils"
 
 export function Folder(props: {
   appState: IAppState;
   folder: IFolder;
 }) {
   const { dispatch } = useContext(DispatchContext)
+  const hostPage = useHostPage() // the web page under the inline Tabme
   const [showMenu, setShowMenu] = useState<boolean>(false)
   // the menu opened by a right click is at the pointer, the one of the "⋯" button under the title
   const [menuAt, setMenuAt] = useState<{ x: number, y: number } | undefined>(undefined)
@@ -210,6 +214,31 @@ export function Folder(props: {
   const otherSpaces = props.appState.spaces.filter(s => s.id !== props.folder.spaceId)
   const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
+  // in the inline Tabme (Alt+I), a placeholder under the bookmarks: a double-click adds the page under Tabme
+  const addPagePlaceholder = !collapsed && !filtering ? renderAddPagePlaceholder() : null
+
+  function renderAddPagePlaceholder() {
+    if (!isInlineApp || !hostPage?.url || !/^(https?|file):/.test(hostPage.url)) {
+      return null
+    }
+    const pageUrl = normalizeUrlForComparison(hostPage.url)
+    const saved = props.folder.items.some(i => !i.isSection && i.url && normalizeUrlForComparison(i.url) === pageUrl)
+    const title = hostPage.title || hostPage.url
+    return <div className={"folder-add-page" + (saved ? " folder-add-page--saved" : "")}
+                title={saved ? `"${title}" is in this folder` : `Double-click to add "${title}" to this folder`}
+                onDoubleClick={() => {
+                  if (saved) {
+                    return
+                  }
+                  dispatch({ type: Action.AddItemsToFolder, folderId: props.folder.id, items: [convertTabToItem(hostPage)] })
+                  showMessage(`Added to "${props.folder.title}"`, dispatch)
+                }}>
+      <Favicon src={hostPage.favIconUrl || ""}/>
+      <span className="folder-add-page__title">{title}</span>
+      <span className="folder-add-page__hint">{saved ? "Saved" : "Double-click to add"}</span>
+    </div>
+  }
+
   return (
     <div className={folderClassName} data-folder-id={props.folder.id} onContextMenu={onFolderContextMenu}>
       <h2 style={{ background: folderIsEmptyDuringSearch ? folderBackgroundColor : getFolderGradient(folderBackgroundColor) }}
@@ -287,7 +316,7 @@ export function Folder(props: {
           : null
       }
       {
-        !collapsed && folderItems.length === 0 && !folderIsEmptyDuringSearch ?
+        !collapsed && folderItems.length === 0 && !folderIsEmptyDuringSearch && !addPagePlaceholder ?
           <div className="folder-empty-tip">
             To add bookmark, drop an item form side panel here
           </div>
@@ -316,6 +345,7 @@ export function Folder(props: {
               />
             }
           )}
+        {addPagePlaceholder}
       </div>
     </div>
   )
