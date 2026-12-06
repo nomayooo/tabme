@@ -187,6 +187,7 @@ export enum Action {
   UpdateFolderTitle = "update-folder-title",
   UpdateFolderColumnMode = "update-folder-column-mode",
   UpdateFolderColor = "update-folder-color",
+  UpdateFolderWatch = "update-folder-watch",
   UpdateFolderItem = "update-folder-item",
   DeleteFolderItem = "delete-folder-item",
   AddBookmarkToFolder = "add-bookmark-to-folder",
@@ -262,6 +263,7 @@ export type FoldersAction =
   | { type: Action.MoveFolder; folderId: number; insertBeforeFolderId: number }
   | { type: Action.UpdateFolderTitle; folderId: number; title: string }
   | { type: Action.UpdateFolderColor; folderId: number; color: string }
+  | { type: Action.UpdateFolderWatch; folderId: number; watch: boolean }
   | {
   type: Action.UpdateFolderColumnMode;
   folderId: number;
@@ -275,6 +277,7 @@ export type FoldersAction =
   url?: string
   tags?: string[]
   collapsed?: boolean
+  watch?: boolean
 }
   | { type: Action.DeleteFolderItem; itemId: number }
   | {
@@ -701,6 +704,15 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
     }
 
+    case Action.UpdateFolderWatch: {
+      return {
+        ...state,
+        folders: updateFolder(state.folders, action.folderId, {
+          watch: action.watch || undefined
+        })
+      }
+    }
+
     case Action.UpdateFolderColumnMode: {
       return {
         ...state,
@@ -726,6 +738,9 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
       if (typeof action.collapsed !== "undefined") {
         newProps.collapsed = action.collapsed
+      }
+      if (typeof action.watch !== "undefined") {
+        newProps.watch = action.watch || undefined
       }
       return {
         ...state,

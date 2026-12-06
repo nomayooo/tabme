@@ -4,6 +4,9 @@ import { ColorTheme, IFolder, IFolderItem } from "./types"
 import { Action, ActionDispatcher, IAppState } from "../state"
 import React from "react"
 import { isTabmeTab } from "./isTabmeTab"
+import { normalizeUrlForComparison } from "./url"
+
+export { normalizeUrlForComparison }
 
 export const DEFAULT_FOLDER_COLOR = "#f0f0f0"
 export const EMPTY_FOLDER_COLOR = "transparent"
@@ -515,19 +518,6 @@ export function openAllInNewTabs(items: IFolderItem[]) {
   })
 }
 
-export function normalizeUrlForComparison(url: string): string {
-  try {
-    const u = new URL(url)
-    u.hash = ""
-    let res = u.toString()
-    if (res.endsWith("/")) {
-      res = res.slice(0, -1)
-    }
-    return res.replace(/^https?:\/\/(www\.)?/, "").toLowerCase()
-  } catch (e) {
-    return url.trim().toLowerCase()
-  }
-}
 
 // returns ids of bookmarks which URL is already present earlier in the given folders
 export function findDuplicateItemIds(folders: IFolder[]): number[] {
