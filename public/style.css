@@ -4755,3 +4755,124 @@ body.section-resizing * {
     outline-offset: 2px;
     border-radius: 10px;
 }
+
+/* the side handle on the dashboard, like 1.61: at the inner edge of the Open tabs panel, or of the page */
+.newtab-edge-handle {
+    position: fixed;
+    top: 50%;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    width: 48px;
+    min-height: 96px;
+    box-sizing: border-box;
+    transform: translateY(-50%);
+    pointer-events: auto;
+    user-select: none;
+    transition: left 180ms ease-out, right 180ms ease-out;
+}
+
+.newtab-edge-handle--right {
+    right: 0;
+    justify-content: flex-end;
+}
+
+.newtab-edge-handle--left {
+    left: 0;
+    justify-content: flex-start;
+}
+
+.newtab-edge-handle--right.newtab-edge-handle--panel-open {
+    right: 360px;
+}
+
+.newtab-edge-handle--left.newtab-edge-handle--panel-open {
+    left: 360px;
+}
+
+.newtab-edge-handle__bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 48px;
+    min-height: 96px;
+    padding: 10px 6px;
+    box-sizing: border-box;
+    color: var(--main-text-color);
+    background: color-mix(in srgb, var(--popup-background-color, var(--sidebar-background-color)) 94%, transparent);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.newtab-edge-handle--right .newtab-edge-handle__bar {
+    flex-direction: row;
+    border-radius: 18px 0 0 18px;
+    filter: drop-shadow(2px 0 4px rgba(0, 0, 0, 0.4));
+}
+
+.newtab-edge-handle--left .newtab-edge-handle__bar {
+    flex-direction: row-reverse;
+    border-radius: 0 18px 18px 0;
+    filter: drop-shadow(-2px 0 4px rgba(0, 0, 0, 0.4));
+}
+
+.newtab-edge-handle__grip {
+    width: 4px;
+    height: 48px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: var(--muted-text-color);
+}
+
+.newtab-edge-handle__actions {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.newtab-edge-handle__tooltip-target {
+    display: block;
+    width: 28px;
+    height: 28px;
+}
+
+.newtab-edge-handle__button {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--button-border-color);
+    border-radius: 5px;
+    color: var(--button-text-color);
+    background: var(--button-background-color);
+    cursor: pointer;
+    transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.newtab-edge-handle__button:hover,
+.newtab-edge-handle__button:focus-visible {
+    border-color: var(--accent-color);
+    background: var(--button-hover-background-color);
+    outline: none;
+}
+
+.newtab-edge-handle__button:disabled,
+.newtab-edge-handle__button:disabled:hover {
+    color: var(--muted-text-color);
+    border-color: var(--button-border-color);
+    background: var(--button-background-color);
+    cursor: not-allowed;
+    opacity: 0.48;
+}
+
+.newtab-edge-handle__button--sidepanel[aria-pressed="true"] {
+    color: var(--accent-color);
+    border-color: var(--accent-color);
+}
+
+.newtab-edge-handle__button svg {
+    width: 17px;
+    height: 17px;
+    display: block;
+}
