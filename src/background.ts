@@ -1,4 +1,5 @@
 import { isTabmeTab } from "./newtab/helpers/isTabmeTab"
+import { initWatcher } from "./watcher"
 import { EDGE_HANDLE_STORAGE_KEY, hasWebsiteAccess, isEdgeHandleEnabled } from "./newtab/helpers/edgeHandle"
 
 const MAX_LAST_ACTIVE_TABS_COUNT = 3
@@ -284,3 +285,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
   }
 )
+
+////////////////////////////////////////////////////////
+// watching links for changes (see watcher.ts)
+initWatcher()

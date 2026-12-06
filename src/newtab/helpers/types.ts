@@ -34,6 +34,7 @@ export interface IFolder {
   spaceId?: number
   collapsed?: boolean
   grid?: IGridPosition
+  watch?: boolean // all the links of the folder are watched for changes (see helpers/watch.ts)
 }
 
 export interface IFolderItem {
@@ -46,6 +47,7 @@ export interface IFolderItem {
   inEdit?: boolean
   tags?: string[]
   collapsed?: boolean // only for sections (groups)
+  watch?: boolean // the page is watched for changes (see helpers/watch.ts)
 }
 
 // site saved to Favorites (shown in the side panel)

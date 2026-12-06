@@ -57,7 +57,8 @@
     "sidePanel",
     "unlimitedStorage",
     "scripting",
-    "activeTab"
+    "activeTab",
+    "alarms"
   ],
   "web_accessible_resources": [
     {

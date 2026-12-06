@@ -1,6 +1,8 @@
+import { isItemWatched } from "../helpers/watch"
+import { checkPagesNow, ensureWebsiteAccess, getWatchedPage, useWatchState } from "../helpers/watchUi"
 import React, { useContext, useRef, useState } from "react"
 import { InlineInput } from "./InlineInput"
-import { IconPlus } from "./Icons"
+import { IconEye, IconPlus } from "./Icons"
 import { IFolder } from "../helpers/types"
 import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive } from "../state"
@@ -16,6 +18,10 @@ export function Folder(props: {
 }) {
   const { dispatch } = useContext(DispatchContext)
   const hostPage = useHostPage() // the web page under the inline Tabme
+  // links watched for changes (see helpers/watch.ts)
+  const watchState = useWatchState()
+  const watchedUrls = props.folder.items.filter(i => isItemWatched(i, props.folder)).map(i => i.url)
+  const changedCount = watchedUrls.filter(url => getWatchedPage(watchState, url)?.changedAt).length
   const [showMenu, setShowMenu] = useState<boolean>(false)
   // the menu opened by a right click is at the pointer, the one of the "⋯" button under the title
   const [menuAt, setMenuAt] = useState<{ x: number, y: number } | undefined>(undefined)
@@ -95,6 +101,23 @@ export function Folder(props: {
     })
 
     closeMenu()
+  }
+
+  function onToggleWatch() {
+    const watch = !props.folder.watch
+    const apply = () => {
+      dispatch({ type: Action.UpdateFolderWatch, folderId: props.folder.id, watch })
+      showMessage(watch ? "Watching all links of this folder: a dot shows when a page changes" : "Stopped watching the links of this folder", dispatch)
+    }
+    closeMenu()
+    if (!watch) {
+      apply()
+      return
+    }
+    // the pages are downloaded to be checked
+    ensureWebsiteAccess().then(granted => granted
+      ? apply()
+      : showMessage("Watching pages needs access to websites", dispatch))
   }
 
   function onColorChange(color: string) {
@@ -254,6 +277,12 @@ export function Folder(props: {
                              onCancel={onStopEditingTitle}/>
               : <span className="folder-title__text">{props.folder.title}</span>
           }
+          {props.folder.watch
+            ? <span className={"folder-title__watch" + (changedCount > 0 ? " folder-title__watch--changed" : "")}
+                    title={"Watching all links of this folder for changes" + (changedCount > 0 ? ` · ${changedCount} changed` : "")}>
+              <IconEye size={16}/>
+            </span>
+            : null}
           {renderAddPageButton()}
           {/* no "⋯" button: the folder menu opens with a right click on the folder */}
         </span>
@@ -285,6 +314,13 @@ export function Folder(props: {
             <button className="dropdown-menu__button" onClick={onDuplicate}>Duplicate</button>
             <div className="dropdown-menu__separator"/>
             <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={onOpenAsTabGroup}>Open as Tab Group</button>
+            <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={onToggleWatch}>{props.folder.watch ? "Stop watching links" : "Watch all links for changes"}</button>
+            {watchedUrls.length > 0
+              ? <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => {
+                checkPagesNow(dispatch, watchedUrls)
+                closeMenu()
+              }}>Check for changes now</button>
+              : null}
             <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => onToggleCollapsed()}>{props.folder.collapsed ? "Expand" : "Collapse"}</button>
             {
               otherSpaces.length > 0

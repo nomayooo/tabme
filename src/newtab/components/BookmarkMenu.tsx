@@ -1,3 +1,5 @@
+import { canWatch, isItemWatched } from "../helpers/watch"
+import { checkPagesNow, ensureWebsiteAccess } from "../helpers/watchUi"
 import { getShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
@@ -27,7 +29,7 @@ export function BookmarkMenu(props: {
   const tagsToShow = Array.from(new Set([...itemTags, ...allTags]))
   const otherFolders = getSpaceFolders(props.appState).filter(f => f.id !== props.folder.id && !f.archived)
 
-  function update(newProps: { newTitle?: string, url?: string, tags?: string[] }) {
+  function update(newProps: { newTitle?: string, url?: string, tags?: string[], watch?: boolean }) {
     dispatch({
       type: Action.UpdateFolderItem,
       folderId: props.folder.id,
@@ -93,6 +95,23 @@ export function BookmarkMenu(props: {
   }
 
   const isFavorite = props.appState.favorites.some(f => f.url === props.item.url)
+
+  function onToggleWatch() {
+    const watch = !props.item.watch
+    const apply = () => {
+      update({ watch })
+      showMessage(watch ? "Watching this page: a dot shows when it changes" : "Stopped watching this page", dispatch)
+    }
+    props.onClose()
+    if (!watch) {
+      apply()
+      return
+    }
+    // the pages are downloaded to be checked
+    ensureWebsiteAccess().then(granted => granted
+      ? apply()
+      : showMessage("Watching pages needs access to websites", dispatch))
+  }
 
   function onToggleFavorite() {
     const favorites = isFavorite
@@ -182,6 +201,21 @@ export function BookmarkMenu(props: {
     <button className="dropdown-menu__button" onClick={onOpenNewTab}>Open in New Tab</button>
     <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
     <button className="dropdown-menu__button" onClick={onToggleFavorite}>{isFavorite ? "Remove favorite" : "Save to favorite"}</button>
+    {
+      canWatch(props.item)
+        ? props.folder.watch
+          ? <button className="dropdown-menu__button dropdown-menu__button--secondary" disabled title="All the links of this folder are watched (folder menu)">Watched with its folder</button>
+          : <button className="dropdown-menu__button" onClick={onToggleWatch}>{props.item.watch ? "Stop watching" : "Watch for changes"}</button>
+        : null
+    }
+    {
+      isItemWatched(props.item, props.folder)
+        ? <button className="dropdown-menu__button" onClick={() => {
+          checkPagesNow(dispatch, [props.item.url])
+          props.onClose()
+        }}>Check for changes now</button>
+        : null
+    }
     {
       otherFolders.length > 0
         ? <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowFolders(!showFolders)}>

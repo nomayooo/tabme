@@ -178,3 +178,8 @@ export const IconSection = (p: IconProps) => <Svg {...p}>
   <rect x="6.5" y="11.5" width="4.5" height="5" rx="1"/>
   <rect x="13" y="11.5" width="4.5" height="5" rx="1"/>
 </Svg>
+
+export const IconEye = (p: IconProps) => <Svg {...p}>
+  <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/>
+  <circle cx="12" cy="12" r="2.8"/>
+</Svg>

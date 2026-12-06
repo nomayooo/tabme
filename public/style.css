@@ -4929,3 +4929,46 @@ body.section-resizing * {
     width: 22px;
     margin-right: 4px;
 }
+
+/* links watched for changes: an eye after the title, with a dot when the page changed since it was last seen */
+.folder-item__watch,
+.folder-title__watch {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    margin-left: 6px;
+    color: var(--muted-text-color);
+    opacity: 0.75;
+}
+
+.folder-title__watch {
+    color: inherit;
+    opacity: 0.65;
+}
+
+.folder-item__watch--error {
+    opacity: 0.4;
+}
+
+.folder-item__watch--changed {
+    color: var(--main-text-color);
+    opacity: 1;
+}
+
+.folder-title__watch--changed {
+    opacity: 1;
+}
+
+.folder-item__watch--changed::after,
+.folder-title__watch--changed::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    right: -3px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #f2542d;
+    box-shadow: 0 0 0 1.5px var(--background-color, #f6f6f4);
+}

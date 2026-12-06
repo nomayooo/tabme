@@ -1,10 +1,12 @@
+import { isItemWatched } from "../helpers/watch"
+import { describeWatchedPage, getWatchedPage, useWatchState } from "../helpers/watchUi"
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
 import { hlSearch, isCustomActionItem, isFolderItemNotUsed, findTabByURL, getGroupItems, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { BookmarkMenu, SelectionMenu } from "./BookmarkMenu"
-import { IconMore, IconNewTab } from "./Icons"
+import { IconEye, IconMore, IconNewTab } from "./Icons"
 import { Favicon } from "./Favicon"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
@@ -133,6 +135,10 @@ export function FolderItem(props: {
     }
   }
 
+  // watched for changes: an eye, with a dot when the page changed since it was last seen
+  const watchState = useWatchState()
+  const watched = isItemWatched(props.item, props.folder)
+  const watchedPage = watched ? getWatchedPage(watchState, props.item.url) : undefined
   const multiSelected = props.appState.selectedItemIds.length > 1 && props.appState.selectedItemIds.includes(props.item.id)
   const folderItemOpened = !!findTabByURL(props.item.url, props.appState.tabs)
   const titleClassName = "folder-item__inner__title "
@@ -217,6 +223,15 @@ export function FolderItem(props: {
                                                 className={`folder-item__tag stop-dad-propagation ${props.appState.tagFilter === tag ? "active" : ""}`}
                                                 title={`Show only bookmarks tagged "${tag}"`}
                                                 onClick={(e) => onTagClick(e, tag)}>{tag}</span>)}
+            </span>
+            : null
+        }
+        {
+          watched
+            ? <span className={"folder-item__watch" + (watchedPage?.changedAt ? " folder-item__watch--changed" : "")
+              + (watchedPage?.error && !watchedPage.changedAt ? " folder-item__watch--error" : "")}
+                    title={describeWatchedPage(watchedPage, !props.item.watch)}>
+              <IconEye size={15}/>
             </span>
             : null
         }
