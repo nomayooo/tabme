@@ -247,10 +247,16 @@ export function OpenTabsPanel(props: {
     props.onFavoritesChange(props.favorites.filter(f => f.url !== url))
   }
 
-  function saveTo(items: IFolderItem[], folderId: number, title?: string) {
-    props.onSaveTabs({ items, folderId, newFolderTitle: title, scrollIntoView: true })
+  // a section is given, the items go at the end of that section (before the next section of the folder)
+  function saveTo(items: IFolderItem[], folderId: number, title?: string, section?: IFolderItem) {
     const folder = props.folders.find(f => f.id === folderId)
-    props.onMessage(folder ? `Saved to "${folder.title}"` : "Saved to a new folder")
+    let insertBeforeItemId: number | undefined
+    if (folder && section) {
+      const index = folder.items.findIndex(i => i.id === section.id)
+      insertBeforeItemId = folder.items.slice(index + 1).find(i => i.isSection)?.id
+    }
+    props.onSaveTabs({ items, folderId, newFolderTitle: title, insertBeforeItemId, scrollIntoView: true })
+    props.onMessage(folder ? `Saved to "${folder.title}${section ? " › " + section.title : ""}"` : "Saved to a new folder")
     closeMenu()
   }
 
@@ -497,11 +503,23 @@ export function OpenTabsPanel(props: {
       <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowSaveTo(!showSaveTo)}>
         Save to <span>{showSaveTo ? "↓" : "→"}</span>
       </button>
-      {showSaveTo ? props.folders.map(f => (
-        <button key={f.id} className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => saveTo(items(), f.id)}>
-          <span className="folder-color-dot" style={{ background: getFolderGradient(f.color || "#f0f0f0") }}/>{f.title}
-        </button>
-      )) : null}
+      {showSaveTo ? props.folders.map(f => {
+        // folders and their sections are tinted with the folder color
+        const color = f.color || "#f0f0f0"
+        const style = { "--save-to-color": color } as React.CSSProperties
+        return <React.Fragment key={f.id}>
+          <button className="dropdown-menu__button dropdown-menu__button--sub save-to__folder" style={style}
+                  title={`Save to "${f.title}"`} onClick={() => saveTo(items(), f.id)}>
+            <span className="folder-color-dot" style={{ background: getFolderGradient(color) }}/>{f.title}
+          </button>
+          {f.items.filter(i => i.isSection).map(section => (
+            <button key={section.id} className="dropdown-menu__button dropdown-menu__button--sub save-to__section" style={style}
+                    title={`Save to "${f.title} › ${section.title}"`} onClick={() => saveTo(items(), f.id, undefined, section)}>
+              {section.title || "Section"}
+            </button>
+          ))}
+        </React.Fragment>
+      }) : null}
       {showSaveTo
         ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => saveTo(items(), NEW_FOLDER_ID, newFolderTitle)}>+ New folder</button>
         : null}
@@ -512,7 +530,7 @@ export function OpenTabsPanel(props: {
     if (!menu) {
       return null
     }
-    const style = { left: menu.x, top: menu.y }
+    const style = { left: menu.x, top: menu.y, maxHeight: window.innerHeight - menu.y - 8 } // long "Save to" lists scroll
     if (menu.kind === "tab") {
       const tab = props.tabs.find(t => t.id === menu.tabId)
       if (!tab) {

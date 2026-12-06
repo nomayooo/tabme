@@ -4876,3 +4876,49 @@ body.section-resizing * {
     height: 17px;
     display: block;
 }
+
+/* "Save to" menu: folders and their sections, tinted with the folder color */
+.dropdown-menu__button.save-to__folder,
+.dropdown-menu__button.save-to__section {
+    display: flex;
+    align-items: center;
+    max-width: 280px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    background-color: color-mix(in srgb, var(--save-to-color) 16%, transparent);
+    border-radius: 0;
+}
+
+.dropdown-menu__button.save-to__folder {
+    margin-top: 2px;
+    color: var(--main-text-color);
+    font-weight: 600;
+}
+
+.dropdown-menu__button.save-to__section {
+    display: block;
+    padding-left: 40px;
+    position: relative;
+    background-color: color-mix(in srgb, var(--save-to-color) 8%, transparent);
+}
+
+.dropdown-menu__button.save-to__section::before {
+    content: "";
+    position: absolute;
+    left: 28px;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 2px;
+    background-color: var(--save-to-color);
+}
+
+.dropdown-menu__button.save-to__folder:hover,
+.dropdown-menu__button.save-to__section:hover {
+    background-color: color-mix(in srgb, var(--save-to-color) 30%, transparent);
+}
+
+.dropdown-menu.dropdown-menu--context {
+    overflow-y: auto;
+}
