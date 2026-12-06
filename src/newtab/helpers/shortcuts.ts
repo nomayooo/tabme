@@ -35,7 +35,7 @@ export function getShortcuts(): Promise<Shortcuts> {
   return pending
 }
 
-/** "Open Tabme side panel" + " (Ctrl+Shift+Q)", or no keys when the shortcut was removed */
+/** "Open Tabme side panel" + " (Alt+Q)", or no keys when the shortcut was removed */
 export function withShortcut(text: string, keys: string | undefined): string {
   return keys ? `${text} (${keys})` : text
 }

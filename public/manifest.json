@@ -35,8 +35,7 @@
     "toggle_panel": {
       "description": "Open the Tabme side panel",
       "suggested_key": {
-        "default": "Ctrl+Shift+Q",
-        "mac": "MacCtrl+Shift+Q"
+        "default": "Alt+Q"
       }
     },
     "open_tabme": {
