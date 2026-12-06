@@ -29,28 +29,26 @@ export function SettingsWindow(props: {
   const { dispatch } = useContext(DispatchContext)
   const [section, setSection] = useState<Section>("general")
   const [confirmDelete, setConfirmDelete] = useState(false)
-  // the side handle on web pages: on when the setting is on and websites can be accessed
-  const [edgeHandleOn, setEdgeHandleOn] = useState<boolean | undefined>(undefined)
+  // the side handle (dashboard and web pages); on web pages it also needs access to websites
+  const [edgeHandleOn, setEdgeHandleOn] = useState(true)
+  const [websiteAccess, setWebsiteAccess] = useState<boolean | undefined>(undefined)
 
   useEffect(() => {
-    chrome.storage.local.get(EDGE_HANDLE_STORAGE_KEY, res => {
-      hasWebsiteAccess().then(access => setEdgeHandleOn(access && isEdgeHandleEnabled(res[EDGE_HANDLE_STORAGE_KEY])))
-    })
+    chrome.storage.local.get(EDGE_HANDLE_STORAGE_KEY, res => setEdgeHandleOn(isEdgeHandleEnabled(res[EDGE_HANDLE_STORAGE_KEY])))
+    hasWebsiteAccess().then(setWebsiteAccess)
   }, [])
 
+  // Chrome asks the user to allow access to websites (the handle is added to their pages)
+  function requestWebsiteAccess() {
+    chrome.permissions.request(WEBSITE_ACCESS, granted => setWebsiteAccess(!chrome.runtime.lastError && !!granted))
+  }
+
   function onToggleEdgeHandle() {
-    if (edgeHandleOn) {
-      chrome.storage.local.set({ [EDGE_HANDLE_STORAGE_KEY]: false })
-      setEdgeHandleOn(false)
-      return
+    chrome.storage.local.set({ [EDGE_HANDLE_STORAGE_KEY]: !edgeHandleOn })
+    setEdgeHandleOn(!edgeHandleOn)
+    if (!edgeHandleOn && !websiteAccess) {
+      requestWebsiteAccess()
     }
-    // Chrome asks the user to allow access to websites (the handle is added to their pages)
-    chrome.permissions.request(WEBSITE_ACCESS, granted => {
-      if (!chrome.runtime.lastError && granted) {
-        chrome.storage.local.set({ [EDGE_HANDLE_STORAGE_KEY]: true })
-        setEdgeHandleOn(true)
-      }
-    })
   }
 
   function onClose() {
@@ -121,9 +119,15 @@ export function SettingsWindow(props: {
           <h3>Web pages</h3>
           <div className="settings-card">
             <SettingRow title="Show side handle"
-                        description="Display the Tabme handle at the edge of web pages, to open the Tabme dashboard (Alt+I) or the side panel (Alt+T). Chrome asks to allow access to websites."
-                        switchOn={!!edgeHandleOn}
+                        description="Display the Tabme handle at the edge of the dashboard and of web pages, to open the Tabme dashboard (Alt+I) or the side panel (Alt+T)."
+                        switchOn={edgeHandleOn}
                         onToggle={onToggleEdgeHandle}/>
+            {edgeHandleOn && websiteAccess === false
+              ? <SettingRow title="Allow access to websites"
+                            description="Needed to show the handle on web pages. Chrome asks you to confirm.">
+                <button className="btn__setting" onClick={requestWebsiteAccess}>Allow</button>
+              </SettingRow>
+              : null}
           </div>
 
           <h3>Tabs and bookmarks</h3>
