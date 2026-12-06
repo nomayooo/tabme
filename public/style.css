@@ -4922,12 +4922,3 @@ body.section-resizing * {
     visibility: visible;
     cursor: pointer;
 }
-
-.folder .folder-title__button.folder-title__add--saved {
-    cursor: default;
-    opacity: 0.6;
-}
-
-.folder .folder-title__button.folder-title__add--saved:hover {
-    background-color: transparent;
-}

@@ -172,10 +172,13 @@ export function FolderItem(props: {
         </DropdownMenu>
       ) : null}
 
-      <button className="folder-item__menu"
-              title="Edit bookmark"
-              onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/>
-      </button>
+      {/* bookmarks have no "⋯" button: their menu opens with a right click */}
+      {props.item.isSection
+        ? <button className="folder-item__menu"
+                  title="Group menu"
+                  onClick={() => setShowMenu(!showMenu)}><IconMore size={20}/>
+        </button>
+        : null}
       <div className="folder-item__inner draggable-item"
            data-id={props.item.id}
            title={props.appState.showUrlTooltips && !props.item.isSection ? `${props.item.title}\n${props.item.url}` : undefined}

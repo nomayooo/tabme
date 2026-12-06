@@ -1,6 +1,6 @@
 import React, { useContext, useRef, useState } from "react"
 import { InlineInput } from "./InlineInput"
-import { IconCheck, IconMore, IconPlus } from "./Icons"
+import { IconPlus } from "./Icons"
 import { IFolder } from "../helpers/types"
 import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive } from "../state"
@@ -214,26 +214,26 @@ export function Folder(props: {
   const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
   // in the inline Tabme (Alt+I), a "+" button in the header adds the web page under Tabme to the folder
+  // (not shown when the page is already in the folder)
   function renderAddPageButton() {
     if (!isInlineApp || !hostPage?.url || !/^(https?|file):/.test(hostPage.url)) {
       return null
     }
     const pageUrl = normalizeUrlForComparison(hostPage.url)
-    const saved = props.folder.items.some(i => !i.isSection && i.url && normalizeUrlForComparison(i.url) === pageUrl)
+    if (props.folder.items.some(i => !i.isSection && i.url && normalizeUrlForComparison(i.url) === pageUrl)) {
+      return null // the page is already in this folder
+    }
     const title = hostPage.title || hostPage.url
-    return <span className={"folder-title__button folder-title__add" + (saved ? " folder-title__add--saved" : "")}
+    return <span className="folder-title__button folder-title__add"
                  role="button"
-                 title={saved ? `"${title}" is in this folder` : `Add "${title}" to this folder`}
+                 title={`Add "${title}" to this folder`}
                  onMouseDown={e => e.stopPropagation()}
                  onClick={e => {
                    e.stopPropagation()
-                   if (saved) {
-                     return
-                   }
                    dispatch({ type: Action.AddItemsToFolder, folderId: props.folder.id, items: [convertTabToItem(hostPage)] })
                    showMessage(`Added to "${props.folder.title}"`, dispatch)
                  }}>
-      {saved ? <IconCheck size={18}/> : <IconPlus size={18}/>}
+      <IconPlus size={18}/>
     </span>
   }
 
@@ -255,11 +255,7 @@ export function Folder(props: {
               : <span className="folder-title__text">{props.folder.title}</span>
           }
           {renderAddPageButton()}
-          <span className="folder-title__button" title="Folder menu" onClick={(e) => {
-            e.stopPropagation()
-            setMenuAt(undefined)
-            setShowMenu(!showMenu)
-          }}><IconMore size={20}/></span>
+          {/* no "⋯" button: the folder menu opens with a right click on the folder */}
         </span>
 
         {showMenu ? (
