@@ -1,5 +1,5 @@
 // Watching links for changes: a link can be watched on its own, or with all the links of its folder.
-// The background checks watched pages every few hours (see src/watcher.ts) and keeps their fingerprints in
+// The background checks watched pages every hour (see src/watcher.ts) and keeps their fingerprints in
 // storage (WATCH_STORAGE_KEY), by page (normalized URL): never the text of the pages.
 // No React here: also used by the background.
 
@@ -7,7 +7,7 @@ import { IFolder, IFolderItem } from "./types"
 import { normalizeUrlForComparison } from "./url"
 
 export const WATCH_STORAGE_KEY = "watchState"
-export const WATCH_CHECK_MINUTES = 180
+export const WATCH_CHECK_MINUTES = 60 // every hour
 
 export interface IWatchedPage {
   seenHash?: string // fingerprint of the page when it was last seen (opened) or first checked

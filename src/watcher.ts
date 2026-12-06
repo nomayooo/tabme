@@ -1,5 +1,5 @@
 // Background part of watching links for changes (see src/newtab/helpers/watch.ts):
-//  - every few hours (and on "Check now") the watched pages are downloaded and fingerprinted
+//  - every hour (and on "Check now") the watched pages are downloaded and fingerprinted
 //  - a page whose main text differs from when it was last seen gets the "changed" dot
 //  - opening a watched page in any tab clears the dot and takes a new fingerprint (rolling changes)
 //  - links that start being watched get their first fingerprint right away
@@ -147,7 +147,8 @@ function refreshWatched() {
 
 export function initWatcher() {
   chrome.alarms?.get(ALARM_NAME, alarm => {
-    if (!alarm) {
+    // (created again when the interval changed in an update)
+    if (!alarm || alarm.periodInMinutes !== WATCH_CHECK_MINUTES) {
       chrome.alarms.create(ALARM_NAME, { delayInMinutes: 1, periodInMinutes: WATCH_CHECK_MINUTES })
     }
   })
