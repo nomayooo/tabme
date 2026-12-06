@@ -4916,3 +4916,16 @@ body.section-resizing * {
 .dropdown-menu.dropdown-menu--context {
     overflow-y: auto;
 }
+
+/* inline Tabme (Alt+I): "+" in the folder header adds the page under Tabme, always visible */
+.folder .folder-title__button.folder-title__add {
+    visibility: visible;
+    cursor: pointer;
+}
+
+/* takes the place of the removed "⋯" button of bookmarks, so their icons stay aligned with the folder */
+.folder-item__menu-spacer {
+    flex-shrink: 0;
+    width: 22px;
+    margin-right: 4px;
+}

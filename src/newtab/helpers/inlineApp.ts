@@ -1,3 +1,4 @@
+import React from "react"
 import { findTabByURL } from "./utils"
 
 // Tabme opened with Alt+I runs inside an iframe on top of a web page (see src/embed/embed.ts), like the store
@@ -54,4 +55,37 @@ export function escapeClosesInlineApp(e: KeyboardEvent, search: string): boolean
     return false
   }
   return !document.querySelector(".modal-overlay, .dropdown-menu, .dragging")
+}
+
+// ---- the page under the inline Tabme: it can be added to a folder with a double-click on the folder's placeholder ----
+
+let hostPage: chrome.tabs.Tab | undefined
+const hostPageListeners = new Set<(tab: chrome.tabs.Tab | undefined) => void>()
+
+function setHostPage(tab: chrome.tabs.Tab | undefined) {
+  hostPage = tab
+  hostPageListeners.forEach(listener => listener(tab))
+}
+
+if (isInlineApp && typeof chrome !== "undefined" && chrome.tabs?.getCurrent) {
+  // in the iframe, the current tab is the web page that hosts it
+  chrome.tabs.getCurrent(tab => setHostPage(chrome.runtime.lastError ? undefined : tab))
+  chrome.tabs.onUpdated?.addListener((tabId, _change, tab) => {
+    if (hostPage && tabId === hostPage.id) {
+      setHostPage(tab) // its title and icon can change after the page was loaded
+    }
+  })
+}
+
+/** the web page under the inline Tabme (undefined outside of it) */
+export function useHostPage(): chrome.tabs.Tab | undefined {
+  const [tab, setTab] = React.useState(hostPage)
+  React.useEffect(() => {
+    hostPageListeners.add(setTab)
+    setTab(hostPage)
+    return () => {
+      hostPageListeners.delete(setTab)
+    }
+  }, [])
+  return tab
 }

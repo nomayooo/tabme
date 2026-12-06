@@ -1,18 +1,21 @@
 import React, { useContext, useRef, useState } from "react"
 import { InlineInput } from "./InlineInput"
-import { IconMore } from "./Icons"
+import { IconPlus } from "./Icons"
 import { IFolder } from "../helpers/types"
 import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
+import { isInlineApp, useHostPage } from "../helpers/inlineApp"
+import { convertTabToItem, normalizeUrlForComparison } from "../helpers/utils"
 
 export function Folder(props: {
   appState: IAppState;
   folder: IFolder;
 }) {
   const { dispatch } = useContext(DispatchContext)
+  const hostPage = useHostPage() // the web page under the inline Tabme
   const [showMenu, setShowMenu] = useState<boolean>(false)
   // the menu opened by a right click is at the pointer, the one of the "⋯" button under the title
   const [menuAt, setMenuAt] = useState<{ x: number, y: number } | undefined>(undefined)
@@ -210,6 +213,30 @@ export function Folder(props: {
   const otherSpaces = props.appState.spaces.filter(s => s.id !== props.folder.spaceId)
   const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
+  // in the inline Tabme (Alt+I), a "+" button in the header adds the web page under Tabme to the folder
+  // (not shown when the page is already in the folder)
+  function renderAddPageButton() {
+    if (!isInlineApp || !hostPage?.url || !/^(https?|file):/.test(hostPage.url)) {
+      return null
+    }
+    const pageUrl = normalizeUrlForComparison(hostPage.url)
+    if (props.folder.items.some(i => !i.isSection && i.url && normalizeUrlForComparison(i.url) === pageUrl)) {
+      return null // the page is already in this folder
+    }
+    const title = hostPage.title || hostPage.url
+    return <span className="folder-title__button folder-title__add"
+                 role="button"
+                 title={`Add "${title}" to this folder`}
+                 onMouseDown={e => e.stopPropagation()}
+                 onClick={e => {
+                   e.stopPropagation()
+                   dispatch({ type: Action.AddItemsToFolder, folderId: props.folder.id, items: [convertTabToItem(hostPage)] })
+                   showMessage(`Added to "${props.folder.title}"`, dispatch)
+                 }}>
+      <IconPlus size={18}/>
+    </span>
+  }
+
   return (
     <div className={folderClassName} data-folder-id={props.folder.id} onContextMenu={onFolderContextMenu}>
       <h2 style={{ background: folderIsEmptyDuringSearch ? folderBackgroundColor : getFolderGradient(folderBackgroundColor) }}
@@ -227,11 +254,8 @@ export function Folder(props: {
                              onCancel={onStopEditingTitle}/>
               : <span className="folder-title__text">{props.folder.title}</span>
           }
-          <span className="folder-title__button" title="Folder menu" onClick={(e) => {
-            e.stopPropagation()
-            setMenuAt(undefined)
-            setShowMenu(!showMenu)
-          }}><IconMore size={20}/></span>
+          {renderAddPageButton()}
+          {/* no "⋯" button: the folder menu opens with a right click on the folder */}
         </span>
 
         {showMenu ? (

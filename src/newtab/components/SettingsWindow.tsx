@@ -1,3 +1,4 @@
+import { useShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useEffect, useState } from "react"
 import { Action, DispatchContext, IAppState } from "../state"
 import { ColorTheme } from "../helpers/types"
@@ -31,6 +32,7 @@ export function SettingsWindow(props: {
   const [confirmDelete, setConfirmDelete] = useState(false)
   // the side handle (dashboard and web pages); on web pages it also needs access to websites
   const [edgeHandleOn, setEdgeHandleOn] = useState(true)
+  const shortcuts = useShortcuts()
   const [websiteAccess, setWebsiteAccess] = useState<boolean | undefined>(undefined)
 
   useEffect(() => {
@@ -119,7 +121,7 @@ export function SettingsWindow(props: {
           <h3>Web pages</h3>
           <div className="settings-card">
             <SettingRow title="Show side handle"
-                        description="Display the Tabme handle at the edge of the dashboard and of web pages, to open the Tabme dashboard (Alt+I) or the side panel (Alt+T)."
+                        description={`Display the Tabme handle at the edge of the dashboard and of web pages, to open the ${withShortcut("Tabme dashboard", shortcuts.open_inline_app)} or the ${withShortcut("side panel", shortcuts.toggle_panel)}.`}
                         switchOn={edgeHandleOn}
                         onToggle={onToggleEdgeHandle}/>
             {edgeHandleOn && websiteAccess === false

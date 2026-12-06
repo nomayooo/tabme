@@ -1,3 +1,4 @@
+import { getShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
 import { Action, DispatchContext, getAllTags, getSpaceFolders, IAppState, normalizeTag } from "../state"
@@ -98,7 +99,7 @@ export function BookmarkMenu(props: {
       ? props.appState.favorites.filter(f => f.url !== props.item.url)
       : [...props.appState.favorites, { id: genUniqId(), title: props.item.title, url: props.item.url, favIconUrl: props.item.favIconUrl }]
     dispatch({ type: Action.UpdateAppState, newState: { favorites } })
-    showMessage(isFavorite ? "Removed from favorites" : "Added to favorites. They are shown in the side panel (Alt+T)", dispatch)
+    getShortcuts().then(shortcuts => showMessage(isFavorite ? "Removed from favorites" : `Added to favorites. They are shown in the ${withShortcut("side panel", shortcuts.toggle_panel)}`, dispatch))
     props.onClose()
   }
 

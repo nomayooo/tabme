@@ -1,3 +1,4 @@
+import { useShortcuts, withShortcut } from "../newtab/helpers/shortcuts"
 import React, { useEffect, useState } from "react"
 import ReactDOM from "react-dom"
 import { getBC, getSpaceFolders, getStateFromLS, ISavingAppState, migrateSpaces } from "../newtab/state"
@@ -76,6 +77,7 @@ connectToBackground()
 
 function SidePanelApp() {
   const [state, setState] = useState<ISavingAppState | undefined>(undefined)
+  const shortcuts = useShortcuts() // browser shortcuts, for the button titles
   const [tabs, setTabs] = useState<Tab[]>([])
   const [tabGroups, setTabGroups] = useState<TabGroupInfo[]>([])
   const [currentWindowId, setCurrentWindowId] = useState<number | undefined>(undefined)
@@ -181,7 +183,7 @@ function SidePanelApp() {
       <select className="sp-select" value={currentSpaceId} onChange={e => setSpaceId(parseInt(e.target.value, 10))} title="Space">
         {state.spaces.map(sp => <option key={sp.id} value={sp.id}>{sp.title}</option>)}
       </select>
-      <button className="btn__setting sp-btn" onClick={openTabme} title="Open Tabme dashboard (Alt+U)">Open Tabme</button>
+      <button className="btn__setting sp-btn" onClick={openTabme} title={withShortcut("Open Tabme dashboard", shortcuts.open_tabme)}>Open Tabme</button>
     </div>
     <div className="sp-folders">
       {folders.length === 0 ? <p className="sp-tip">No folders in this space yet</p> : null}
