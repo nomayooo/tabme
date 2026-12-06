@@ -20,7 +20,7 @@ function openTabmeDashboard() {
 }
 
 ////////////////////////////////////////////////////////
-// the toolbar icon (and Alt+T) opens Tabme in the browser side panel, like the store version (1.61).
+// the toolbar icon (and the side panel shortcut) opens Tabme in the browser side panel, like the store version (1.61).
 // (the click is handled here instead of Chrome's openPanelOnActionClick setting, which was not always applied)
 // A Tabme dashboard hides its own Open tabs panel while the side panel is open in its window: the background
 // tells it when the side panel opens and closes.
@@ -74,6 +74,15 @@ chrome.runtime.onConnect.addListener(port => {
 chromeAny.sidePanel?.onOpened?.addListener((info: { windowId: number }) => setSidePanelOpen(info.windowId, true))
 chromeAny.sidePanel?.onClosed?.addListener((info: { windowId: number }) => setSidePanelOpen(info.windowId, false))
 chrome.windows.onRemoved.addListener(windowId => windowsWithSidePanel.delete(windowId))
+
+// the window of a shortcut pressed without a tab (e.g. while the side panel has the focus)
+let lastFocusedWindowId: number | undefined
+chrome.windows.getLastFocused(w => lastFocusedWindowId = chrome.runtime.lastError ? undefined : w?.id)
+chrome.windows.onFocusChanged.addListener(windowId => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) {
+    lastFocusedWindowId = windowId
+  }
+})
 
 async function isSidePanelOpen(windowId: number): Promise<boolean> {
   if (windowsWithSidePanel.has(windowId)) {
@@ -235,8 +244,14 @@ chromeAny.commands?.onCommand.addListener((command: string, tab?: chrome.tabs.Ta
       chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => toggleInlineApp(tabs[0]))
     }
   } else if (command === "toggle_panel") {
-    // Alt+T is the same as a click on the toolbar icon
-    openSidePanel(tab?.windowId)
+    // the side panel shortcut opens the side panel, or closes it when it's open in that window
+    // (decided right away: opening must happen while the key press counts as a user action)
+    const windowId = tab?.windowId ?? lastFocusedWindowId
+    if (windowId !== undefined && windowsWithSidePanel.has(windowId)) {
+      closeSidePanel(windowId)
+    } else {
+      openSidePanel(windowId)
+    }
   }
 })
 
