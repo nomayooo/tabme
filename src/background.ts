@@ -142,7 +142,8 @@ function canInjectInto(url: string | undefined): boolean {
   if (!url || !/^(https?|file):/.test(url)) {
     return false
   }
-  return !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/.test(url)
+  // the extension stores of Chrome and Edge don't allow extensions on their pages
+  return !/^https:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com|microsoftedge\.microsoft\.com\/addons)/.test(url)
 }
 
 function toggleInlineApp(tab: chrome.tabs.Tab | undefined) {
