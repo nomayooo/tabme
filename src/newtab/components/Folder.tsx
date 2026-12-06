@@ -1,13 +1,12 @@
 import React, { useContext, useRef, useState } from "react"
 import { InlineInput } from "./InlineInput"
-import { IconMore } from "./Icons"
+import { IconCheck, IconMore, IconPlus } from "./Icons"
 import { IFolder } from "../helpers/types"
 import { createNewSection, DEFAULT_FOLDER_COLOR, EMPTY_FOLDER_COLOR, getFolderGradient, isCustomActionItem, openAllInNewTabs, openAsTabGroup } from "../helpers/utils"
 import { Action, DispatchContext, getMatchingItems, IAppState, isFilteringActive } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { FolderItem } from "./FolderItem"
-import { Favicon } from "./Favicon"
 import { isInlineApp, useHostPage } from "../helpers/inlineApp"
 import { convertTabToItem, normalizeUrlForComparison } from "../helpers/utils"
 
@@ -214,29 +213,28 @@ export function Folder(props: {
   const otherSpaces = props.appState.spaces.filter(s => s.id !== props.folder.spaceId)
   const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
-  // in the inline Tabme (Alt+I), a placeholder under the bookmarks: a double-click adds the page under Tabme
-  const addPagePlaceholder = !collapsed && !filtering ? renderAddPagePlaceholder() : null
-
-  function renderAddPagePlaceholder() {
+  // in the inline Tabme (Alt+I), a "+" button in the header adds the web page under Tabme to the folder
+  function renderAddPageButton() {
     if (!isInlineApp || !hostPage?.url || !/^(https?|file):/.test(hostPage.url)) {
       return null
     }
     const pageUrl = normalizeUrlForComparison(hostPage.url)
     const saved = props.folder.items.some(i => !i.isSection && i.url && normalizeUrlForComparison(i.url) === pageUrl)
     const title = hostPage.title || hostPage.url
-    return <div className={"folder-add-page" + (saved ? " folder-add-page--saved" : "")}
-                title={saved ? `"${title}" is in this folder` : `Double-click to add "${title}" to this folder`}
-                onDoubleClick={() => {
-                  if (saved) {
-                    return
-                  }
-                  dispatch({ type: Action.AddItemsToFolder, folderId: props.folder.id, items: [convertTabToItem(hostPage)] })
-                  showMessage(`Added to "${props.folder.title}"`, dispatch)
-                }}>
-      <Favicon src={hostPage.favIconUrl || ""}/>
-      <span className="folder-add-page__title">{title}</span>
-      <span className="folder-add-page__hint">{saved ? "Saved" : "Double-click to add"}</span>
-    </div>
+    return <span className={"folder-title__button folder-title__add" + (saved ? " folder-title__add--saved" : "")}
+                 role="button"
+                 title={saved ? `"${title}" is in this folder` : `Add "${title}" to this folder`}
+                 onMouseDown={e => e.stopPropagation()}
+                 onClick={e => {
+                   e.stopPropagation()
+                   if (saved) {
+                     return
+                   }
+                   dispatch({ type: Action.AddItemsToFolder, folderId: props.folder.id, items: [convertTabToItem(hostPage)] })
+                   showMessage(`Added to "${props.folder.title}"`, dispatch)
+                 }}>
+      {saved ? <IconCheck size={18}/> : <IconPlus size={18}/>}
+    </span>
   }
 
   return (
@@ -256,6 +254,7 @@ export function Folder(props: {
                              onCancel={onStopEditingTitle}/>
               : <span className="folder-title__text">{props.folder.title}</span>
           }
+          {renderAddPageButton()}
           <span className="folder-title__button" title="Folder menu" onClick={(e) => {
             e.stopPropagation()
             setMenuAt(undefined)
@@ -316,7 +315,7 @@ export function Folder(props: {
           : null
       }
       {
-        !collapsed && folderItems.length === 0 && !folderIsEmptyDuringSearch && !addPagePlaceholder ?
+        !collapsed && folderItems.length === 0 && !folderIsEmptyDuringSearch ?
           <div className="folder-empty-tip">
             To add bookmark, drop an item form side panel here
           </div>
@@ -345,7 +344,6 @@ export function Folder(props: {
               />
             }
           )}
-        {addPagePlaceholder}
       </div>
     </div>
   )
