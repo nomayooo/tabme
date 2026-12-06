@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react"
-import { IFavorite, IFolder, IFolderItem } from "../helpers/types"
+import { IFavorite, IFolder, IFolderItem, ISection } from "../helpers/types"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { convertTabToItem, createNewSection, genUniqId, getCurrentData, getFolderGradient, normalizeUrlForComparison } from "../helpers/utils"
 import { isTabmeTab } from "../helpers/isTabmeTab"
@@ -7,6 +7,7 @@ import { getDuplicatedTabs, getGroupId, TAB_GROUP_COLORS, TAB_GROUP_TINTS, TabGr
 import { DropdownMenu } from "./DropdownMenu"
 import { Favicon } from "./Favicon"
 import { InlineInput } from "./InlineInput"
+import { getSectionBackground } from "./SectionHeader"
 import { setExternalDragData } from "../helpers/externalDrag"
 import { IconBroom, IconCheck, IconClose, IconPlus, IconSearch, IconShelve, IconSpeaker } from "./Icons"
 import Tab = chrome.tabs.Tab
@@ -42,6 +43,7 @@ export function OpenTabsPanel(props: {
   tabGroups: TabGroupInfo[]
   currentWindowId: number | undefined
   folders: IFolder[] // folders of the current space, for "Save to"
+  sections?: (ISection | null)[] // sections of the dashboard of the current space (by Grid row), for "Save to"
   savedUrls: Set<string> // normalized URLs of all saved bookmarks
   favorites: IFavorite[]
   hideFavoritesHint: boolean
@@ -247,16 +249,10 @@ export function OpenTabsPanel(props: {
     props.onFavoritesChange(props.favorites.filter(f => f.url !== url))
   }
 
-  // a section is given, the items go at the end of that section (before the next section of the folder)
-  function saveTo(items: IFolderItem[], folderId: number, title?: string, section?: IFolderItem) {
+  function saveTo(items: IFolderItem[], folderId: number, title?: string) {
+    props.onSaveTabs({ items, folderId, newFolderTitle: title, scrollIntoView: true })
     const folder = props.folders.find(f => f.id === folderId)
-    let insertBeforeItemId: number | undefined
-    if (folder && section) {
-      const index = folder.items.findIndex(i => i.id === section.id)
-      insertBeforeItemId = folder.items.slice(index + 1).find(i => i.isSection)?.id
-    }
-    props.onSaveTabs({ items, folderId, newFolderTitle: title, insertBeforeItemId, scrollIntoView: true })
-    props.onMessage(folder ? `Saved to "${folder.title}${section ? " › " + section.title : ""}"` : "Saved to a new folder")
+    props.onMessage(folder ? `Saved to "${folder.title}"` : "Saved to a new folder")
     closeMenu()
   }
 
@@ -503,22 +499,21 @@ export function OpenTabsPanel(props: {
       <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowSaveTo(!showSaveTo)}>
         Save to <span>{showSaveTo ? "↓" : "→"}</span>
       </button>
-      {showSaveTo ? props.folders.map(f => {
-        // folders and their sections are tinted with the folder color
-        const color = f.color || "#f0f0f0"
-        const style = { "--save-to-color": color } as React.CSSProperties
-        return <React.Fragment key={f.id}>
-          <button className="dropdown-menu__button dropdown-menu__button--sub save-to__folder" style={style}
+      {showSaveTo ? groupFoldersBySection(props.folders, props.sections).map(group => {
+        const folders = group.folders.map(f => (
+          <button key={f.id} className="dropdown-menu__button dropdown-menu__button--sub save-to__folder"
+                  style={{ "--save-to-color": f.color || "#f0f0f0" } as React.CSSProperties}
                   title={`Save to "${f.title}"`} onClick={() => saveTo(items(), f.id)}>
-            <span className="folder-color-dot" style={{ background: getFolderGradient(color) }}/>{f.title}
+            <span className="folder-color-dot" style={{ background: getFolderGradient(f.color || "#f0f0f0") }}/>{f.title}
           </button>
-          {f.items.filter(i => i.isSection).map(section => (
-            <button key={section.id} className="dropdown-menu__button dropdown-menu__button--sub save-to__section" style={style}
-                    title={`Save to "${f.title} › ${section.title}"`} onClick={() => saveTo(items(), f.id, undefined, section)}>
-              {section.title || "Section"}
-            </button>
-          ))}
-        </React.Fragment>
+        ))
+        // folders of a dashboard section are shown under its title, on its color (like the dashboard)
+        return group.section
+          ? <div key={group.key} className="save-to__group" style={{ background: getSectionBackground(group.section.color) }}>
+            <div className="save-to__group-title">{group.section.title || "Section"}</div>
+            {folders}
+          </div>
+          : <React.Fragment key={group.key}>{folders}</React.Fragment>
       }) : null}
       {showSaveTo
         ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => saveTo(items(), NEW_FOLDER_ID, newFolderTitle)}>+ New folder</button>
@@ -718,4 +713,28 @@ export function OpenTabsPanel(props: {
 
     {renderMenu()}
   </div>
+}
+
+type SaveToGroup = { key: string, section?: ISection, folders: IFolder[] }
+
+/** folders in the order of the dashboard, grouped by the dashboard section (Grid row) they are in */
+export function groupFoldersBySection(folders: IFolder[], sections: (ISection | null)[] | undefined): SaveToGroup[] {
+  const ordered = folders
+    .map((folder, index) => ({ folder, index }))
+    .sort((a, b) => (a.folder.grid?.row ?? Infinity) - (b.folder.grid?.row ?? Infinity)
+      || (a.folder.grid?.col ?? 0) - (b.folder.grid?.col ?? 0)
+      || a.index - b.index)
+    .map(x => x.folder)
+  const groups: SaveToGroup[] = []
+  ordered.forEach(folder => {
+    const row = folder.grid?.row
+    const section = row !== undefined ? sections?.[row] ?? undefined : undefined
+    const last = groups[groups.length - 1]
+    if (last && last.section === section) {
+      last.folders.push(folder)
+    } else {
+      groups.push({ key: section ? `section-${section.id}` : `row-${row ?? "none"}-${groups.length}`, section, folders: [folder] })
+    }
+  })
+  return groups
 }

@@ -222,6 +222,7 @@ function SidePanelApp() {
         tabGroups={tabGroups}
         currentWindowId={currentWindowId}
         folders={folders}
+        sections={state.spaces.find(sp => sp.id === currentSpaceId)?.sections}
         savedUrls={savedUrls}
         favorites={favorites}
         hideFavoritesHint={!!s.hideFavoritesHint}
