@@ -502,7 +502,6 @@ export function OpenTabsPanel(props: {
       {showSaveTo ? groupFoldersBySection(props.folders, props.sections).map(group => {
         const folders = group.folders.map(f => (
           <button key={f.id} className="dropdown-menu__button dropdown-menu__button--sub save-to__folder"
-                  style={{ "--save-to-color": f.color || "#f0f0f0" } as React.CSSProperties}
                   title={`Save to "${f.title}"`} onClick={() => saveTo(items(), f.id)}>
             <span className="folder-color-dot" style={{ background: getFolderGradient(f.color || "#f0f0f0") }}/>{f.title}
           </button>

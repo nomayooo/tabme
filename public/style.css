@@ -4887,11 +4887,6 @@ body.section-resizing * {
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--main-text-color);
-    background-color: color-mix(in srgb, var(--save-to-color) 16%, transparent);
-}
-
-.dropdown-menu__button.save-to__folder:hover {
-    background-color: color-mix(in srgb, var(--save-to-color) 32%, transparent);
 }
 
 .save-to__group {
@@ -4904,13 +4899,7 @@ body.section-resizing * {
 .save-to__group .dropdown-menu__button.save-to__folder {
     width: 100%;
     box-sizing: border-box;
-    margin-top: 3px;
     padding-left: 12px;
-    background-color: color-mix(in srgb, var(--save-to-color) 22%, var(--popup-background-color, #fff));
-}
-
-.save-to__group .dropdown-menu__button.save-to__folder:hover {
-    background-color: color-mix(in srgb, var(--save-to-color) 40%, var(--popup-background-color, #fff));
 }
 
 .save-to__group-title {
