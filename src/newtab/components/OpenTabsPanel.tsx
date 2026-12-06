@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react"
-import { IFavorite, IFolder, IFolderItem } from "../helpers/types"
+import { IFavorite, IFolder, IFolderItem, ISection } from "../helpers/types"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { convertTabToItem, createNewSection, genUniqId, getCurrentData, getFolderGradient, normalizeUrlForComparison } from "../helpers/utils"
 import { isTabmeTab } from "../helpers/isTabmeTab"
@@ -7,6 +7,7 @@ import { getDuplicatedTabs, getGroupId, TAB_GROUP_COLORS, TAB_GROUP_TINTS, TabGr
 import { DropdownMenu } from "./DropdownMenu"
 import { Favicon } from "./Favicon"
 import { InlineInput } from "./InlineInput"
+import { getSectionBackground } from "./SectionHeader"
 import { setExternalDragData } from "../helpers/externalDrag"
 import { IconBroom, IconCheck, IconClose, IconPlus, IconSearch, IconShelve, IconSpeaker } from "./Icons"
 import Tab = chrome.tabs.Tab
@@ -42,6 +43,7 @@ export function OpenTabsPanel(props: {
   tabGroups: TabGroupInfo[]
   currentWindowId: number | undefined
   folders: IFolder[] // folders of the current space, for "Save to"
+  sections?: (ISection | null)[] // sections of the dashboard of the current space (by Grid row), for "Save to"
   savedUrls: Set<string> // normalized URLs of all saved bookmarks
   favorites: IFavorite[]
   hideFavoritesHint: boolean
@@ -497,11 +499,21 @@ export function OpenTabsPanel(props: {
       <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowSaveTo(!showSaveTo)}>
         Save to <span>{showSaveTo ? "↓" : "→"}</span>
       </button>
-      {showSaveTo ? props.folders.map(f => (
-        <button key={f.id} className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => saveTo(items(), f.id)}>
-          <span className="folder-color-dot" style={{ background: getFolderGradient(f.color || "#f0f0f0") }}/>{f.title}
-        </button>
-      )) : null}
+      {showSaveTo ? groupFoldersBySection(props.folders, props.sections).map(group => {
+        const folders = group.folders.map(f => (
+          <button key={f.id} className="dropdown-menu__button dropdown-menu__button--sub save-to__folder"
+                  title={`Save to "${f.title}"`} onClick={() => saveTo(items(), f.id)}>
+            <span className="folder-color-dot" style={{ background: getFolderGradient(f.color || "#f0f0f0") }}/>{f.title}
+          </button>
+        ))
+        // folders of a dashboard section are shown under its title, on its color (like the dashboard)
+        return group.section
+          ? <div key={group.key} className="save-to__group" style={{ background: getSectionBackground(group.section.color) }}>
+            <div className="save-to__group-title">{group.section.title || "Section"}</div>
+            {folders}
+          </div>
+          : <React.Fragment key={group.key}>{folders}</React.Fragment>
+      }) : null}
       {showSaveTo
         ? <button className="dropdown-menu__button dropdown-menu__button--sub" onClick={() => saveTo(items(), NEW_FOLDER_ID, newFolderTitle)}>+ New folder</button>
         : null}
@@ -512,7 +524,7 @@ export function OpenTabsPanel(props: {
     if (!menu) {
       return null
     }
-    const style = { left: menu.x, top: menu.y }
+    const style = { left: menu.x, top: menu.y, maxHeight: window.innerHeight - menu.y - 8 } // long "Save to" lists scroll
     if (menu.kind === "tab") {
       const tab = props.tabs.find(t => t.id === menu.tabId)
       if (!tab) {
@@ -700,4 +712,28 @@ export function OpenTabsPanel(props: {
 
     {renderMenu()}
   </div>
+}
+
+type SaveToGroup = { key: string, section?: ISection, folders: IFolder[] }
+
+/** folders in the order of the dashboard, grouped by the dashboard section (Grid row) they are in */
+export function groupFoldersBySection(folders: IFolder[], sections: (ISection | null)[] | undefined): SaveToGroup[] {
+  const ordered = folders
+    .map((folder, index) => ({ folder, index }))
+    .sort((a, b) => (a.folder.grid?.row ?? Infinity) - (b.folder.grid?.row ?? Infinity)
+      || (a.folder.grid?.col ?? 0) - (b.folder.grid?.col ?? 0)
+      || a.index - b.index)
+    .map(x => x.folder)
+  const groups: SaveToGroup[] = []
+  ordered.forEach(folder => {
+    const row = folder.grid?.row
+    const section = row !== undefined ? sections?.[row] ?? undefined : undefined
+    const last = groups[groups.length - 1]
+    if (last && last.section === section) {
+      last.folders.push(folder)
+    } else {
+      groups.push({ key: section ? `section-${section.id}` : `row-${row ?? "none"}-${groups.length}`, section, folders: [folder] })
+    }
+  })
+  return groups
 }

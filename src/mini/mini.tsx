@@ -142,7 +142,14 @@ function SidePanelApp() {
           spaceId: currentSpaceId
         }]
       }
-      newFolders = newFolders.map(f => f.id === folderId ? { ...f, items: [...f.items, ...request.items] } : f)
+      newFolders = newFolders.map(f => {
+        if (f.id !== folderId) {
+          return f
+        }
+        const index = request.insertBeforeItemId !== undefined ? f.items.findIndex(i => i.id === request.insertBeforeItemId) : -1
+        const at = index === -1 ? f.items.length : index
+        return { ...f, items: [...f.items.slice(0, at), ...request.items, ...f.items.slice(at)] }
+      })
       return { folders: newFolders }
     }, reload)
   }
@@ -215,6 +222,7 @@ function SidePanelApp() {
         tabGroups={tabGroups}
         currentWindowId={currentWindowId}
         folders={folders}
+        sections={state.spaces.find(sp => sp.id === currentSpaceId)?.sections}
         savedUrls={savedUrls}
         favorites={favorites}
         hideFavoritesHint={!!s.hideFavoritesHint}

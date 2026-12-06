@@ -113,6 +113,7 @@ export function Sidebar(props: {
         tabGroups={appState.tabGroups}
         currentWindowId={appState.currentWindowId}
         folders={getSpaceFolders(appState).filter(f => !f.archived)}
+        sections={appState.spaces.find(s => s.id === appState.currentSpaceId)?.sections}
         savedUrls={savedUrls}
         favorites={appState.favorites}
         hideFavoritesHint={appState.hideFavoritesHint}
