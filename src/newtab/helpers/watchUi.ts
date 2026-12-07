@@ -69,15 +69,34 @@ export function ensureWebsiteAccess(): Promise<boolean> {
   }))
 }
 
-/** asks the background to check pages now (all watched pages when no URLs are given) */
-export function checkPagesNow(dispatch: ActionDispatcher, urls?: string[]) {
+/** asks the background to check pages now (all watched pages when no URLs are given); resolves when done */
+export function checkPagesNow(dispatch: ActionDispatcher, urls?: string[]): Promise<void> {
   showMessage(urls && urls.length === 1 ? "Checking the page for changes…" : "Checking watched pages for changes…", dispatch)
-  chrome.runtime.sendMessage({ type: "watch-check-now", keys: urls?.map(watchKey) }, response => {
+  const keys = urls?.map(watchKey)
+  return new Promise(resolve => chrome.runtime.sendMessage({ type: "watch-check-now", keys }, response => {
     if (chrome.runtime.lastError) {
+      resolve()
       return
     }
-    showMessage(response?.result === "no-access"
-      ? "Allow access to websites in Settings to check pages for changes"
-      : "Check finished", dispatch)
-  })
+    if (response?.result === "no-access") {
+      showMessage("Allow access to websites in Settings to check pages for changes", dispatch)
+      resolve()
+      return
+    }
+    chrome.storage.local.get(WATCH_STORAGE_KEY, res => {
+      const state: WatchState = res[WATCH_STORAGE_KEY] || {}
+      const changed = Object.keys(state).filter(key => (!keys || keys.includes(key)) && state[key].changedAt).length
+      showMessage(changed === 0 ? "Check finished: no changes"
+        : `Check finished: ${changed} ${changed === 1 ? "page has" : "pages have"} changed`, dispatch)
+      resolve()
+    })
+  }))
 }
+
+/** the time of the last check of the given pages */
+export function getLastCheck(state: WatchState, keys: string[]): number | undefined {
+  const times = keys.map(key => state[key]?.checkedAt).filter((t): t is number => !!t)
+  return times.length > 0 ? Math.max(...times) : undefined
+}
+
+export { formatDate as formatWatchDate }

@@ -1,3 +1,5 @@
+import { getWatchedUrls } from "../helpers/watch"
+import { checkPagesNow, formatWatchDate, getLastCheck, useWatchState } from "../helpers/watchUi"
 import { isInlineApp, openBookmarkUrl } from "../helpers/inlineApp"
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolderItem } from "../helpers/types"
@@ -21,7 +23,7 @@ import { ShortcutsModal } from "./ShortcutsModal"
 import { SettingsWindow } from "./SettingsWindow"
 import { KeyboardNavigation } from "./KeyboardNavigation"
 import {
-  IconBook, IconBroom, IconClock, IconCollapse, IconExpand, IconFolderPlus, IconPlus, IconSection,
+  IconBook, IconBroom, IconClock, IconCollapse, IconExpand, IconEye, IconFolderPlus, IconPlus, IconSection,
   IconHelp, IconImport, IconSearch, IconKeyboard, IconMail, IconMoon, IconNote, IconSettings, IconSun, IconSystemTheme, IconTag
 } from "./Icons"
 import { TagsManager } from "./TagsManager"
@@ -43,6 +45,12 @@ export function Bookmarks(props: {
   const [sectionMenu, setSectionMenu] = useState<{ row: number, x: number, y: number } | undefined>(undefined)
   const [creatingFolderRow, setCreatingFolderRow] = useState<number | undefined>(undefined)
   const [helpVisibility, setHelpVisibility] = useState<boolean>(false)
+  // "Check now" in the top bar: checks all watched pages for changes (shown when some links are watched)
+  const watchState = useWatchState()
+  const [checking, setChecking] = useState(false)
+  const watchedKeys = Array.from(getWatchedUrls(props.appState.folders).keys())
+  const changedCount = watchedKeys.filter(key => watchState[key]?.changedAt).length
+  const lastCheck = getLastCheck(watchState, watchedKeys)
   const [boardMenu, setBoardMenu] = useState<{ x: number, y: number, noteX: number, noteY: number } | undefined>(undefined)
 
   // folders without a place in the Grid (new, imported, from older versions) get one
@@ -640,6 +648,19 @@ export function Bookmarks(props: {
                  style={{ display: "none" }}
                  ref={fileInput}
                  onChange={onImportFile}/>
+          {watchedKeys.length > 0
+            ? <button className={"btn__setting btn__check-now" + (changedCount > 0 ? " btn__check-now--changed" : "")}
+                      disabled={checking}
+                      title={`Check all ${watchedKeys.length} watched ${watchedKeys.length === 1 ? "page" : "pages"} for changes`
+                        + (lastCheck ? ` · last checked ${formatWatchDate(lastCheck)}` : "")
+                        + (changedCount > 0 ? ` · ${changedCount} changed` : "")}
+                      onClick={() => {
+                        setChecking(true)
+                        checkPagesNow(dispatch).then(() => setChecking(false))
+                      }}>
+              <IconEye size={18}/>{checking ? "Checking…" : "Check now"}
+            </button>
+            : null}
           <div className="search-box search-box--board">
             <IconSearch size={16} className="search-box__icon"/>
             <input className="search"

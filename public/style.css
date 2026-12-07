@@ -4972,3 +4972,36 @@ body.section-resizing * {
     background-color: #f2542d;
     box-shadow: 0 0 0 1.5px var(--background-color, #f6f6f4);
 }
+
+/* "Check now" in the top bar: checks all watched pages for changes */
+.btn__setting.btn__check-now {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 6px;
+    margin-left: 0;
+    margin-right: 8px;
+    white-space: nowrap;
+}
+
+.btn__setting.btn__check-now:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.btn__check-now--changed .icon {
+    position: relative;
+}
+
+.btn__check-now--changed::after {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: 27px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: #f2542d;
+    box-shadow: 0 0 0 1.5px var(--button-background-color, #fff);
+}
