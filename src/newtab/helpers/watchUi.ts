@@ -1,5 +1,5 @@
 import React from "react"
-import { IWatchedPage, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
+import { getWatchedUrls, IWatchedPage, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
 import { hasWebsiteAccess, WEBSITE_ACCESS } from "./edgeHandle"
 import { ActionDispatcher } from "../state"
 import { showMessage } from "./actions"
@@ -83,9 +83,11 @@ export function checkPagesNow(dispatch: ActionDispatcher, urls?: string[]): Prom
       resolve()
       return
     }
-    chrome.storage.local.get(WATCH_STORAGE_KEY, res => {
+    chrome.storage.local.get([WATCH_STORAGE_KEY, "folders"], res => {
       const state: WatchState = res[WATCH_STORAGE_KEY] || {}
-      const changed = Object.keys(state).filter(key => (!keys || keys.includes(key)) && state[key].changedAt).length
+      // only pages that are watched now (the same count as the "Check now" button)
+      const checked = keys ?? Array.from(getWatchedUrls(res.folders || []).keys())
+      const changed = checked.filter(key => state[key]?.changedAt).length
       showMessage(changed === 0 ? "Check finished: no changes"
         : `Check finished: ${changed} ${changed === 1 ? "page has" : "pages have"} changed`, dispatch)
       resolve()
