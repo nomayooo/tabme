@@ -230,6 +230,7 @@ export enum Action {
   // Grid layout
   EnsureGrid = "ensure-grid",
   MoveFolderInGrid = "move-folder-in-grid",
+  MoveFolderToSection = "move-folder-to-section",
   SetColumnSpan = "set-column-span",
   AddSection = "add-section",
   UpdateSection = "update-section",
@@ -313,6 +314,7 @@ export type FoldersAction =
   | { type: Action.UngroupSection; sectionId: number }
   | { type: Action.EnsureGrid; spaceId: number; capacity: number }
   | { type: Action.MoveFolderInGrid; folderId: number; target: GridDropTarget }
+  | { type: Action.MoveFolderToSection; folderId: number; row: number | undefined } // undefined: out of sections
   | { type: Action.SetColumnSpan; spaceId: number; row: number; col: number; span: number }
   | { type: Action.AddSection; spaceId: number; sectionId: number }
   | { type: Action.UpdateSection; spaceId: number; row: number; changes: Partial<Omit<ISection, "id">> }
@@ -1153,6 +1155,27 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         folders = [...folders, moved]
       }
       return { ...state, ...normalizeGrid(folders, spaces, spaceId) }
+    }
+
+    case Action.MoveFolderToSection: {
+      // like a new folder of the section: its first empty column (a section with a width has empty columns until
+      // it's filled), otherwise the end of its shortest column
+      const folder = state.folders.find(f => f.id === action.folderId)
+      if (!folder || folder.spaceId === undefined || (action.row !== undefined && folder.grid?.row === action.row)) {
+        return state
+      }
+      if (action.row === undefined) {
+        return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id, target: { kind: "new-row" } })
+      }
+      const spaceId = folder.spaceId
+      const others = state.folders.filter(f => f.id !== folder.id)
+      const sectionColumns = state.spaces.find(s => s.id === spaceId)?.sections?.[action.row]?.columns
+      const usedCols = others.filter(f => f.spaceId === spaceId && f.grid?.row === action.row).map(f => f.grid!.col)
+      const colsCount = usedCols.length > 0 ? Math.max(...usedCols) + 1 : 0
+      const col = colsCount === 0 || (sectionColumns !== undefined && colsCount < sectionColumns)
+        ? colsCount
+        : getShortestColumn(others, spaceId, action.row)
+      return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id, target: { kind: "column-end", row: action.row, col } })
     }
 
     case Action.AddSection: {
