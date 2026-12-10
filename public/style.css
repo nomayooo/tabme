@@ -5005,3 +5005,89 @@ body.section-resizing * {
     background-color: #f2542d;
     box-shadow: 0 0 0 1.5px var(--button-background-color, #fff);
 }
+
+/* element watch: the CSS selector field in the bookmark menu */
+.watch-selector {
+    padding: 2px 8px 8px 10px;
+}
+
+.watch-selector__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.bookmark-form__input.watch-selector__input {
+    height: auto;
+    padding: 6px 8px;
+    line-height: 18px;
+    resize: vertical;
+    white-space: pre;
+    overflow-x: auto;
+}
+
+.watch-selector .bookmark-form__input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.btn__setting.watch-selector__save {
+    flex: none;
+    height: 32px;
+    margin: 0;
+    padding: 0 12px;
+}
+
+.watch-selector__hint {
+    margin-top: 6px;
+    color: var(--muted-text-color);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.watch-selector__hint--error {
+    color: #d93025;
+}
+
+/* folders outside of sections, next to the small section before them (dropped on its right) */
+.grid.grid--sections .grid-plain-row--beside {
+    flex-basis: auto;
+    align-self: flex-start;
+}
+
+.grid.grid--sections .grid-plain-row--beside > .grid-row {
+    margin-left: -40px;
+}
+
+/* dragging a folder: the place on the right of a small section where it would go */
+.grid-beside-drop {
+    position: fixed;
+    z-index: 1000;
+    display: none;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent-color);
+    border-radius: 12px;
+    background-color: rgba(37, 99, 235, 0.06);
+    pointer-events: none;
+}
+
+/* a small section with the folders right under it, in one column of the board (the columns don't line up) */
+.grid.grid--sections .grid-section-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    max-width: 100%;
+}
+
+.grid.grid--sections .grid-section-stack > .grid-section {
+    align-self: stretch;
+}
+
+.grid.grid--sections .grid-plain-row--under {
+    flex-basis: auto;
+}
+
+.grid.grid--sections .grid-plain-row--under > .grid-row {
+    margin-left: -56px;
+}

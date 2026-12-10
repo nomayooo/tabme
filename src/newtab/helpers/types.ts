@@ -6,6 +6,12 @@ export interface ISpace {
   // Without sections the rows of the Grid are shown without a title and background.
   // one entry per row of the Grid: a section, or null for a row of folders that are not in a section
   sections?: (ISection | null)[]
+  // rows of folders outside of sections that are shown next to the section before them (when it is not full width),
+  // instead of on a line of their own
+  besideRows?: number[]
+  // rows of folders outside of sections that are shown right under the small section before them, in its column
+  // (each column of the board stacks on its own, they don't line up)
+  underRows?: number[]
 }
 
 // an area of the board with its own title and background color, it contains a row of the Grid
@@ -48,6 +54,7 @@ export interface IFolderItem {
   tags?: string[]
   collapsed?: boolean // only for sections (groups)
   watch?: boolean // the page is watched for changes (see helpers/watch.ts)
+  watchSelector?: string // with watch: CSS selectors, one per line; only the text of the matching elements is compared
 }
 
 // site saved to Favorites (shown in the side panel)

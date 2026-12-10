@@ -5,6 +5,9 @@ const GUTTER_HIT_PADDING = 12
 const FIRST_GUTTER_EXTRA = 40 // the first gutter reaches into the empty space before the folders of the column
 const SCROLL_ZONE = 60
 const SCROLL_SPEED = 12
+// the zone at the bottom edge of a section where a dropped folder goes under the section
+const BELOW_ZONE_INSIDE = 14
+const BELOW_ZONE_OUTSIDE = 30
 
 /**
  * Dragging a folder (by its title) in the Grid layout: into another column, between columns
@@ -25,6 +28,7 @@ export function runGridFolderDrag(
   let highlighted: HTMLElement | undefined
   // where the folder would land: a dashed outline of the size of the folder, in a gap opened for it
   let outline: HTMLElement | undefined
+  let besideBox: HTMLElement | undefined // the place on the right of a small section
   let gapEl: HTMLElement | undefined
   let gapProp: "marginTop" = "marginTop"
   const folderHeader = folderEl.querySelector("h2") as HTMLElement
@@ -54,6 +58,9 @@ export function runGridFolderDrag(
     outline = document.createElement("div")
     outline.className = "grid-drop-outline"
     document.body.append(outline)
+    besideBox = document.createElement("div")
+    besideBox.className = "grid-beside-drop"
+    document.body.append(besideBox)
     folderEl.classList.add("grid-drag-source")
     document.body.classList.add("dragging", "grid-dragging")
     frame = requestAnimationFrame(scrollLoop)
@@ -96,9 +103,75 @@ export function runGridFolderDrag(
     Object.assign(outline!.style, { display: "block", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${outlineHeight}px` })
   }
 
+  // the empty space on the right of a small section (or of the folders already next to it): the folder goes next
+  // to the section, outside of it
+  const findBesideSection = (x: number, y: number): GridDropTarget | undefined => {
+    const boardRight = board?.getBoundingClientRect().right ?? window.innerWidth
+    const columnWidth = (folderEl.closest(".grid-column") as HTMLElement | null)?.getBoundingClientRect().width ?? 300
+    const smallSections = Array.from(document.querySelectorAll(".grid--sections .grid-section:not(.grid-section--full)")) as HTMLElement[]
+    for (const sectionEl of smallSections) {
+      // with the folders under it
+      const section = (sectionEl.closest(".grid-section-stack") as HTMLElement | null) ?? sectionEl
+      const r = section.getBoundingClientRect()
+      if (y < r.top || y > r.bottom) {
+        continue
+      }
+      // folders already next to it: the space after them
+      const beside = section.nextElementSibling?.classList.contains("grid-plain-row--beside") ? section.nextElementSibling as HTMLElement : undefined
+      const besideRect = beside?.getBoundingClientRect()
+      const left = besideRect && besideRect.top < r.bottom ? Math.max(r.right, besideRect.right) : r.right
+      // up to what follows on the same line (another small section)
+      const after = (beside ?? section).nextElementSibling as HTMLElement | null
+      const afterRect = after?.getBoundingClientRect()
+      const right = afterRect && afterRect.top < r.bottom - 4 && afterRect.left >= left ? afterRect.left : boardRight
+      // only where a column of the folder's width fits (otherwise it would go to the next line)
+      if (x < left || x > right || right - left < columnWidth + 16) {
+        continue
+      }
+      const width = Math.min(folderHeader.getBoundingClientRect().width + 16, Math.max(80, right - left - 24))
+      Object.assign(besideBox!.style, { display: "block", left: `${left + 12}px`, top: `${r.top}px`, width: `${width}px`, height: `${Math.min(r.height, outlineHeight + 24)}px` })
+      return { kind: "beside-section", row: parseInt(sectionEl.dataset.row!, 10) }
+    }
+    return undefined
+  }
+
+  // just under a section (its bottom edge): a small section gets the folder right under it, in its column;
+  // a full width one in a new row of folders under it, on a line of its own
+  const findBelowSection = (x: number, y: number): GridDropTarget | undefined => {
+    const sections = Array.from(document.querySelectorAll(".grid--sections .grid-section")) as HTMLElement[]
+    for (const section of sections) {
+      const r = section.getBoundingClientRect()
+      if (x < r.left || x > r.right || y < r.bottom - BELOW_ZONE_INSIDE || y > r.bottom + BELOW_ZONE_OUTSIDE) {
+        continue
+      }
+      if (!section.classList.contains("grid-section--full")) {
+        showLine(r.left + 8, r.bottom + 4, r.width - 16, 4)
+        return { kind: "under-section", row: parseInt(section.dataset.row!, 10) }
+      }
+      // small sections side by side stay together: the new row goes after the last one of the line (or the folders
+      // next to it)
+      let last: HTMLElement = section
+      let lineRight = r.right
+      let lineBottom = r.bottom
+      for (let el = section.nextElementSibling as HTMLElement | null; el?.dataset.row !== undefined; el = el.nextElementSibling as HTMLElement | null) {
+        const er = el.getBoundingClientRect()
+        if (er.top >= r.bottom - 4 || er.left < r.left) {
+          break // on the next line
+        }
+        last = el
+        lineRight = Math.max(lineRight, er.right)
+        lineBottom = Math.max(lineBottom, er.bottom)
+      }
+      showLine(r.left + 8, lineBottom + 4, lineRight - r.left - 16, 4)
+      return { kind: "below-section", row: parseInt(last.dataset.row!, 10) }
+    }
+    return undefined
+  }
+
   const findTarget = (x: number, y: number): GridDropTarget | undefined => {
     indicator!.style.display = "none"
     outline!.style.display = "none"
+    besideBox!.style.display = "none"
     setHighlight(undefined)
 
     const spaceTabs = Array.from(document.querySelectorAll(".btn__space[data-space-id]")) as HTMLElement[]
@@ -119,6 +192,12 @@ export function runGridFolderDrag(
         setGap(undefined, "marginTop")
         return { kind: "new-row" }
       }
+    }
+
+    const below = findBelowSection(x, y)
+    if (below) {
+      setGap(undefined, "marginTop")
+      return below
     }
 
     const gutters = Array.from(document.querySelectorAll(".grid-gutter")) as HTMLElement[]
@@ -183,7 +262,7 @@ export function runGridFolderDrag(
       return target
     }
     setGap(undefined, "marginTop")
-    return undefined
+    return findBesideSection(x, y)
   }
 
   const onMouseMove = (e: MouseEvent) => {
@@ -206,6 +285,7 @@ export function runGridFolderDrag(
     dummy?.remove()
     indicator?.remove()
     outline?.remove()
+    besideBox?.remove()
     setGap(undefined, "marginTop")
     setHighlight(undefined)
     folderEl.classList.remove("grid-drag-source")

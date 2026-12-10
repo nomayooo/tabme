@@ -26,6 +26,7 @@ export function Folder(props: {
   // the menu opened by a right click is at the pointer, the one of the "⋯" button under the title
   const [menuAt, setMenuAt] = useState<{ x: number, y: number } | undefined>(undefined)
   const [showSpaces, setShowSpaces] = useState<boolean>(false)
+  const [showSections, setShowSections] = useState<boolean>(false)
   const [hoveredGroupId, setHoveredGroupId] = useState<number | undefined>(undefined)
 
   // right click anywhere on the folder (title, empty space, "drop an item" tip), except its bookmarks: the folder menu
@@ -37,6 +38,7 @@ export function Folder(props: {
     e.preventDefault()
     e.stopPropagation()
     setShowSpaces(false)
+    setShowSections(false)
     setMenuAt({
       x: Math.max(8, Math.min(e.clientX, window.innerWidth - 240)),
       y: Math.max(8, Math.min(e.clientY, window.innerHeight - 420))
@@ -48,6 +50,7 @@ export function Folder(props: {
     setMenuAt(undefined)
     setShowMenu(false)
     setShowSpaces(false)
+    setShowSections(false)
   }
 
   function onDelete() {
@@ -189,6 +192,13 @@ export function Folder(props: {
     closeMenu()
   }
 
+  // row: a section of the dashboard (its row of the Grid), undefined: out of sections
+  function onMoveToSection(row: number | undefined, title: string) {
+    dispatch({ type: Action.MoveFolderToSection, folderId: props.folder.id, row })
+    showMessageWithUndo(row === undefined ? "Folder has been moved out of the section" : `Folder has been moved to '${title}'`, dispatch)
+    closeMenu()
+  }
+
   const filtering = isFilteringActive(props.appState)
   // with "Show all bookmarks" the search only highlights matches
   let folderItems = getMatchingItems(props.folder, props.appState)
@@ -234,6 +244,13 @@ export function Folder(props: {
   `
   const folderBackgroundColor = folderIsEmptyDuringSearch ? EMPTY_FOLDER_COLOR : props.folder.color || DEFAULT_FOLDER_COLOR
   const otherSpaces = props.appState.spaces.filter(s => s.id !== props.folder.spaceId)
+  // the sections of the folder's space (by row of the Grid) it can be moved to
+  const spaceSections = props.appState.spaces.find(s => s.id === props.folder.spaceId)?.sections ?? []
+  const currentRow = props.folder.grid?.row
+  const inSection = currentRow !== undefined && !!spaceSections[currentRow]
+  const otherSections = spaceSections
+    .map((section, row) => ({ section, row }))
+    .filter(({ section, row }) => section && row !== currentRow)
   const isCustomColor = !!props.folder.color && !FOLDER_COLORS.includes(props.folder.color)
 
   // in the inline Tabme (Alt+I), a "+" button in the header adds the web page under Tabme to the folder
@@ -322,6 +339,28 @@ export function Folder(props: {
               }}>Check for changes now</button>
               : null}
             <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => onToggleCollapsed()}>{props.folder.collapsed ? "Expand" : "Collapse"}</button>
+            {
+              otherSections.length > 0 || inSection
+                ? <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => setShowSections(!showSections)}>Move to Section {showSections ? "▴" : "▾"}</button>
+                : null
+            }
+            {
+              showSections
+                ? <>
+                  {otherSections.map(({ section, row }) => (
+                    <button key={section!.id}
+                            className="dropdown-menu__button dropdown-menu__button--sub"
+                            onClick={() => onMoveToSection(row, section!.title || "Section")}>
+                      <span className="folder-color-dot" style={{ background: section!.color || "#ccc" }}/>{section!.title || "Section"}
+                    </button>
+                  ))}
+                  {inSection
+                    ? <button className="dropdown-menu__button dropdown-menu__button--sub"
+                              onClick={() => onMoveToSection(undefined, "")}>Out of sections</button>
+                    : null}
+                </>
+                : null
+            }
             {
               otherSpaces.length > 0
                 ? <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => setShowSpaces(!showSpaces)}>Move to Space {showSpaces ? "▴" : "▾"}</button>

@@ -230,6 +230,7 @@ export enum Action {
   // Grid layout
   EnsureGrid = "ensure-grid",
   MoveFolderInGrid = "move-folder-in-grid",
+  MoveFolderToSection = "move-folder-to-section",
   SetColumnSpan = "set-column-span",
   AddSection = "add-section",
   UpdateSection = "update-section",
@@ -278,6 +279,7 @@ export type FoldersAction =
   tags?: string[]
   collapsed?: boolean
   watch?: boolean
+  watchSelector?: string // "" for none
 }
   | { type: Action.DeleteFolderItem; itemId: number }
   | {
@@ -313,6 +315,7 @@ export type FoldersAction =
   | { type: Action.UngroupSection; sectionId: number }
   | { type: Action.EnsureGrid; spaceId: number; capacity: number }
   | { type: Action.MoveFolderInGrid; folderId: number; target: GridDropTarget }
+  | { type: Action.MoveFolderToSection; folderId: number; row: number | undefined } // undefined: out of sections
   | { type: Action.SetColumnSpan; spaceId: number; row: number; col: number; span: number }
   | { type: Action.AddSection; spaceId: number; sectionId: number }
   | { type: Action.UpdateSection; spaceId: number; row: number; changes: Partial<Omit<ISection, "id">> }
@@ -324,6 +327,9 @@ export type GridDropTarget =
   | { kind: "column-end"; row: number; col: number }
   | { kind: "new-column"; row: number; col: number } // a new column at this index of the row
   | { kind: "new-row" }
+  | { kind: "beside-section"; row: number } // next to the section of this row, outside of it
+  | { kind: "below-section"; row: number } // a new row of folders on a line of its own after the line of this row
+  | { kind: "under-section"; row: number } // directly under the (small) section of this row, in its column
   | { kind: "space"; spaceId: number } // dropped onto the tab of another space
 
 export const DEFAULT_COLUMN_SPAN = 2
@@ -742,6 +748,9 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       if (typeof action.watch !== "undefined") {
         newProps.watch = action.watch || undefined
       }
+      if (typeof action.watchSelector !== "undefined") {
+        newProps.watchSelector = action.watchSelector || undefined
+      }
       return {
         ...state,
         folders: updateFolderItem(
@@ -1117,7 +1126,67 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       let folders = state.folders.filter(f => f.id !== folder.id)
       let spaces = state.spaces
       let moved: IFolder
-      if (target.kind === "before-folder") {
+      if (target.kind === "beside-section" || target.kind === "below-section" || target.kind === "under-section") {
+        const space = state.spaces.find(s => s.id === spaceId)
+        const hasFolders = (row: number) => folders.some(f => f.spaceId === spaceId && f.grid?.row === row)
+        const isAttached = (row: number, list: number[] | undefined) => !space?.sections?.[row] && !!list?.includes(row) && hasFolders(row)
+        const isUnderRow = (row: number) => isAttached(row, space?.underRows)
+        const isBesideRow = (row: number) => isAttached(row, space?.besideRows)
+        let next = target.row + 1
+        let flag: "beside" | "under" | undefined
+        if (target.kind === "under-section") {
+          flag = "under"
+          if (isUnderRow(next)) {
+            // on top of the folders under the section already
+            const first = folders.find(f => f.spaceId === spaceId && f.grid?.row === next && f.grid.col === 0)
+            return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id,
+              target: first ? { kind: "before-folder", folderId: first.id } : { kind: "column-end", row: next, col: 0 } })
+          }
+        } else if (target.kind === "beside-section") {
+          flag = "beside"
+          if (isUnderRow(next)) {
+            next++ // (the folders next to a section come after the ones under it)
+          }
+          if (isBesideRow(next)) {
+            // there are folders next to the section already: a new column after them
+            const cols = folders.filter(f => f.spaceId === spaceId && f.grid?.row === next).map(f => f.grid!.col)
+            return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id, target: { kind: "column-end", row: next, col: Math.max(...cols) + 1 } })
+          }
+        } else {
+          // under the line of the section: after the folders under it and next to it
+          while (isUnderRow(next) || isBesideRow(next)) {
+            next++
+          }
+          if (!space?.sections?.[next] && hasFolders(next)) {
+            // there is a row of folders there already: its first column
+            return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id, target: { kind: "new-column", row: next, col: 0 } })
+          }
+        }
+        // a new row of folders right after the section: under it, next to it, or on a line of its own
+        const shift = (r: number) => r >= next ? r + 1 : r
+        folders = folders.map(f => f.spaceId === spaceId && f.grid && f.grid.row >= next ? { ...f, grid: { row: f.grid.row + 1, col: f.grid.col } } : f)
+        spaces = state.spaces.map(s => {
+          if (s.id !== spaceId) {
+            return s
+          }
+          const columnSpans: { [key: string]: number } = {}
+          Object.keys(s.columnSpans ?? {}).forEach(key => {
+            const [r, c] = key.split(":").map(Number)
+            columnSpans[`${shift(r)}:${c}`] = s.columnSpans![key]
+          })
+          const sections = padSections(s.sections, next)
+          sections.splice(next, 0, null)
+          const besideRows = (s.besideRows ?? []).map(shift)
+          const underRows = (s.underRows ?? []).map(shift)
+          return {
+            ...s, columnSpans, sections,
+            besideRows: flag === "beside" ? [...besideRows, next] : besideRows,
+            underRows: flag === "under" ? [...underRows, next] : underRows
+          }
+        })
+        moved = { ...folder, grid: { row: next, col: 0 } }
+        folders = [...folders, moved]
+      } else if (target.kind === "before-folder") {
         const anchor = folders.find(f => f.id === target.folderId)
         if (!anchor) {
           return state
@@ -1153,6 +1222,27 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         folders = [...folders, moved]
       }
       return { ...state, ...normalizeGrid(folders, spaces, spaceId) }
+    }
+
+    case Action.MoveFolderToSection: {
+      // like a new folder of the section: its first empty column (a section with a width has empty columns until
+      // it's filled), otherwise the end of its shortest column
+      const folder = state.folders.find(f => f.id === action.folderId)
+      if (!folder || folder.spaceId === undefined || (action.row !== undefined && folder.grid?.row === action.row)) {
+        return state
+      }
+      if (action.row === undefined) {
+        return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id, target: { kind: "new-row" } })
+      }
+      const spaceId = folder.spaceId
+      const others = state.folders.filter(f => f.id !== folder.id)
+      const sectionColumns = state.spaces.find(s => s.id === spaceId)?.sections?.[action.row]?.columns
+      const usedCols = others.filter(f => f.spaceId === spaceId && f.grid?.row === action.row).map(f => f.grid!.col)
+      const colsCount = usedCols.length > 0 ? Math.max(...usedCols) + 1 : 0
+      const col = colsCount === 0 || (sectionColumns !== undefined && colsCount < sectionColumns)
+        ? colsCount
+        : getShortestColumn(others, spaceId, action.row)
+      return stateReducer0(state, { type: Action.MoveFolderInGrid, folderId: folder.id, target: { kind: "column-end", row: action.row, col } })
     }
 
     case Action.AddSection: {
@@ -1217,10 +1307,12 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         const [r, c] = key.split(":").map(Number)
         columnSpans[`${remap(r)}:${c}`] = space.columnSpans![key]
       })
+      const besideRows = space.besideRows?.map(remap)
+      const underRows = space.underRows?.map(remap)
       return {
         ...state,
         folders: state.folders.map(f => f.spaceId === space.id && f.grid ? { ...f, grid: { row: remap(f.grid.row), col: f.grid.col } } : f),
-        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections, columnSpans } : s)
+        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections, columnSpans, besideRows, underRows } : s)
       }
     }
 
@@ -1324,6 +1416,17 @@ function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): {
       // rows of folders without a section (e.g. dropped into "new row") are not in a section
       const newSections = rows.map(row => sections[row] ?? null)
       changed = { ...changed, sections: newSections.some(Boolean) ? newSections : undefined }
+    }
+    // rows of folders next to or under a section (removed rows are not anymore)
+    const attached = (list: number[] | undefined) => {
+      const result = rows.map((row, newRow) => list?.includes(row) && !sections?.[row] ? newRow : -1).filter(r => r !== -1)
+      return result.length > 0 && changed.sections ? result : undefined
+    }
+    if (s.besideRows) {
+      changed = { ...changed, besideRows: attached(s.besideRows) }
+    }
+    if (s.underRows) {
+      changed = { ...changed, underRows: attached(s.underRows) }
     }
     return changed
   })
