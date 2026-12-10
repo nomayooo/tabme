@@ -6,6 +6,9 @@ export interface ISpace {
   // Without sections the rows of the Grid are shown without a title and background.
   // one entry per row of the Grid: a section, or null for a row of folders that are not in a section
   sections?: (ISection | null)[]
+  // rows of folders outside of sections that are shown next to the section before them (when it is not full width),
+  // instead of on a line of their own
+  besideRows?: number[]
 }
 
 // an area of the board with its own title and background color, it contains a row of the Grid

@@ -327,6 +327,7 @@ export type GridDropTarget =
   | { kind: "column-end"; row: number; col: number }
   | { kind: "new-column"; row: number; col: number } // a new column at this index of the row
   | { kind: "new-row" }
+  | { kind: "beside-section"; row: number } // next to the section of this row, outside of it
   | { kind: "space"; spaceId: number } // dropped onto the tab of another space
 
 export const DEFAULT_COLUMN_SPAN = 2
@@ -1123,7 +1124,35 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       let folders = state.folders.filter(f => f.id !== folder.id)
       let spaces = state.spaces
       let moved: IFolder
-      if (target.kind === "before-folder") {
+      if (target.kind === "beside-section") {
+        const space = state.spaces.find(s => s.id === spaceId)
+        const next = target.row + 1
+        const nextUsedCols = folders.filter(f => f.spaceId === spaceId && f.grid?.row === next).map(f => f.grid!.col)
+        if (!space?.sections?.[next] && space?.besideRows?.includes(next) && nextUsedCols.length > 0) {
+          // there are folders next to the section already: a new column after them
+          moved = { ...folder, grid: { row: next, col: Math.max(...nextUsedCols) + 1 } }
+          folders = [...folders, moved]
+        } else {
+          // a new row of folders right after the section, shown next to it
+          const shift = (r: number) => r >= next ? r + 1 : r
+          folders = folders.map(f => f.spaceId === spaceId && f.grid && f.grid.row >= next ? { ...f, grid: { row: f.grid.row + 1, col: f.grid.col } } : f)
+          spaces = state.spaces.map(s => {
+            if (s.id !== spaceId) {
+              return s
+            }
+            const columnSpans: { [key: string]: number } = {}
+            Object.keys(s.columnSpans ?? {}).forEach(key => {
+              const [r, c] = key.split(":").map(Number)
+              columnSpans[`${shift(r)}:${c}`] = s.columnSpans![key]
+            })
+            const sections = padSections(s.sections, next)
+            sections.splice(next, 0, null)
+            return { ...s, columnSpans, sections, besideRows: [...(s.besideRows ?? []).map(shift), next] }
+          })
+          moved = { ...folder, grid: { row: next, col: 0 } }
+          folders = [...folders, moved]
+        }
+      } else if (target.kind === "before-folder") {
         const anchor = folders.find(f => f.id === target.folderId)
         if (!anchor) {
           return state
@@ -1244,10 +1273,11 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         const [r, c] = key.split(":").map(Number)
         columnSpans[`${remap(r)}:${c}`] = space.columnSpans![key]
       })
+      const besideRows = space.besideRows?.map(remap)
       return {
         ...state,
         folders: state.folders.map(f => f.spaceId === space.id && f.grid ? { ...f, grid: { row: remap(f.grid.row), col: f.grid.col } } : f),
-        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections, columnSpans } : s)
+        spaces: state.spaces.map(s => s.id === space.id ? { ...s, sections, columnSpans, besideRows } : s)
       }
     }
 
@@ -1351,6 +1381,11 @@ function normalizeGrid(folders: IFolder[], spaces: ISpace[], spaceId: number): {
       // rows of folders without a section (e.g. dropped into "new row") are not in a section
       const newSections = rows.map(row => sections[row] ?? null)
       changed = { ...changed, sections: newSections.some(Boolean) ? newSections : undefined }
+    }
+    if (s.besideRows) {
+      // (removed rows are not next to a section anymore)
+      const besideRows = rows.map((row, newRow) => s.besideRows!.includes(row) && !sections?.[row] ? newRow : -1).filter(r => r !== -1)
+      changed = { ...changed, besideRows: besideRows.length > 0 && changed.sections ? besideRows : undefined }
     }
     return changed
   })

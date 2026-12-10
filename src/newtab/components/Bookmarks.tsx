@@ -511,7 +511,10 @@ export function Bookmarks(props: {
   const sections = space?.sections
   // with sections, new folders (and folders without a place) go to the last row that is not a section,
   // or to a new row after everything
-  const plainRows = rows.filter(r => !sections?.[r])
+  // (not to folders next to a section)
+  const besideRows = space?.besideRows ?? []
+  const isBeside = (row: number) => besideRows.includes(row) && !sections?.[row] && !!sections?.[row - 1] && sections[row - 1]!.columns !== undefined
+  const plainRows = rows.filter(r => !sections?.[r] && !isBeside(r))
   const rowsCount = Math.max(sections?.length ?? 0, rows.length > 0 ? lastRow + 1 : 0)
   const defaultRow = sections ? plainRows.length > 0 ? plainRows[plainRows.length - 1] : rowsCount : lastRow
   const unplacedRow = defaultRow
@@ -576,7 +579,8 @@ export function Bookmarks(props: {
           return null
         }
         const showBox = row === creatingFolderRowShown
-        return <div className="grid-plain-row" key={`row-${row}`} data-row={row}>
+        // folders next to the (small) section before them, outside of it
+        return <div className={"grid-plain-row" + (isBeside(row) ? " grid-plain-row--beside" : "")} key={`row-${row}`} data-row={row}>
           {renderRow(row, showBox ? getShortestColumn(row) : undefined, showBox ? newFolderBox(row) : null)}
         </div>
       }

@@ -5048,3 +5048,25 @@ body.section-resizing * {
 .watch-selector__hint--error {
     color: #d93025;
 }
+
+/* folders outside of sections, next to the small section before them (dropped on its right) */
+.grid.grid--sections .grid-plain-row--beside {
+    flex-basis: auto;
+    align-self: flex-start;
+}
+
+.grid.grid--sections .grid-plain-row--beside > .grid-row {
+    margin-left: -40px;
+}
+
+/* dragging a folder: the place on the right of a small section where it would go */
+.grid-beside-drop {
+    position: fixed;
+    z-index: 1000;
+    display: none;
+    box-sizing: border-box;
+    border: 2px dashed var(--accent-color);
+    border-radius: 12px;
+    background-color: rgba(37, 99, 235, 0.06);
+    pointer-events: none;
+}
