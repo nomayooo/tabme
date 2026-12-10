@@ -5013,7 +5013,17 @@ body.section-resizing * {
 
 .watch-selector__row {
     display: flex;
+    align-items: flex-start;
     gap: 6px;
+}
+
+.bookmark-form__input.watch-selector__input {
+    height: auto;
+    padding: 6px 8px;
+    line-height: 18px;
+    resize: vertical;
+    white-space: pre;
+    overflow-x: auto;
 }
 
 .watch-selector .bookmark-form__input {

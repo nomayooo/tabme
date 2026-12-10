@@ -1,4 +1,4 @@
-import { canWatch, getWatchSelector, isItemWatched } from "../helpers/watch"
+import { canWatch, getWatchSelector, isItemWatched, splitSelectors } from "../helpers/watch"
 import { checkPagesNow, ensureWebsiteAccess } from "../helpers/watchUi"
 import { getShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useState } from "react"
@@ -101,13 +101,15 @@ export function BookmarkMenu(props: {
 
   const isFavorite = props.appState.favorites.some(f => f.url === props.item.url)
 
-  // selector: an element watch, "" for a basic watch (the whole page), undefined to stop watching
+  // selector: an element watch (selectors one per line), "" for a basic watch (the whole page), undefined to stop watching
   function setWatch(newSelector: string | undefined) {
+    const count = splitSelectors(newSelector).length
     const apply = () => {
       update({ watch: newSelector !== undefined, watchSelector: newSelector ?? "" })
       showMessage(newSelector === undefined ? "Stopped watching this page"
-        : newSelector ? `Watching "${newSelector}" on this page: a dot shows when its text changes`
-          : "Watching this page: a dot shows when it changes", dispatch)
+        : count > 1 ? `Watching ${count} elements on this page: a dot shows when the text of one changes`
+          : newSelector ? `Watching "${newSelector}" on this page: a dot shows when its text changes`
+            : "Watching this page: a dot shows when it changes", dispatch)
     }
     props.onClose()
     if (newSelector === undefined) {
@@ -121,18 +123,20 @@ export function BookmarkMenu(props: {
   }
 
   function onSaveSelector() {
-    const value = selector.trim()
-    if (value === "") {
+    const selectors = splitSelectors(selector)
+    if (selectors.length === 0) {
       setSelectorError("Type a CSS selector, e.g. .post-count")
       return
     }
-    try {
-      document.createDocumentFragment().querySelector(value)
-    } catch (e) {
-      setSelectorError("This is not a valid CSS selector")
-      return
+    for (const s of selectors) {
+      try {
+        document.createDocumentFragment().querySelector(s)
+      } catch (e) {
+        setSelectorError(selectors.length > 1 ? `"${s}" is not a valid CSS selector` : "This is not a valid CSS selector")
+        return
+      }
     }
-    setWatch(value)
+    setWatch(selectors.join("\n"))
   }
 
   function renderWatchButtons() {
@@ -148,7 +152,7 @@ export function BookmarkMenu(props: {
       {watchSelector
         ? <>
           <button className="dropdown-menu__button" onClick={() => setWatch(undefined)}>Stop watching</button>
-          {elementButton("Change watched element")}
+          {elementButton("Edit watched elements")}
           {showSelector ? renderSelectorField() : null}
           <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => setWatch("")}
                   title="Compare the main text of the whole page">Watch the whole page instead</button>
@@ -159,7 +163,7 @@ export function BookmarkMenu(props: {
             : props.folder.watch
               ? <button className="dropdown-menu__button dropdown-menu__button--secondary" disabled title="All the links of this folder are watched (folder menu)">Watched with its folder</button>
               : <button className="dropdown-menu__button" onClick={() => setWatch("")}>Watch for changes</button>}
-          {elementButton(props.item.watch || props.folder.watch ? "Watch an element instead" : "Watch an element")}
+          {elementButton(props.item.watch || props.folder.watch ? "Watch elements instead" : "Watch elements")}
           {showSelector ? renderSelectorField() : null}
         </>}
     </>
@@ -168,25 +172,27 @@ export function BookmarkMenu(props: {
   function renderSelectorField() {
     return <div className="watch-selector" onMouseDown={e => e.stopPropagation()}>
       <div className="watch-selector__row">
-        <input className="bookmark-form__input"
-               placeholder="CSS selector, e.g. .post-count"
-               value={selector}
-               autoFocus
-               spellCheck={false}
-               onChange={e => {
-                 setSelector(e.target.value)
-                 setSelectorError("")
-               }}
-               onKeyDown={e => {
-                 if (e.key === "Enter") {
-                   e.preventDefault()
-                   onSaveSelector()
-                 }
-               }}/>
+        <textarea className="bookmark-form__input watch-selector__input"
+                  placeholder={"CSS selectors, one per line, e.g.\n.post-count\n.member-count"}
+                  value={selector}
+                  rows={Math.min(6, Math.max(3, selector.split("\n").length + 1))}
+                  autoFocus
+                  spellCheck={false}
+                  onChange={e => {
+                    setSelector(e.target.value)
+                    setSelectorError("")
+                  }}
+                  onKeyDown={e => {
+                    // Enter: a new line; Ctrl+Enter: watch
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault()
+                      onSaveSelector()
+                    }
+                  }}/>
         <button className="btn__setting primary watch-selector__save" onClick={onSaveSelector}>Watch</button>
       </div>
       <div className={"watch-selector__hint" + (selectorError ? " watch-selector__hint--error" : "")}>
-        {selectorError || "Only the text of the matching elements is compared. To find a selector, right-click the element on the page → Inspect."}
+        {selectorError || "One selector per line: each is compared on its own, and the dot shows which changed. To find a selector, right-click the element on the page → Inspect. Ctrl+Enter to watch."}
       </div>
     </div>
   }

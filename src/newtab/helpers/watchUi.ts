@@ -1,5 +1,5 @@
 import React from "react"
-import { getWatchedUrls, IWatchedPage, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
+import { getWatchedUrls, IWatchedPage, splitSelectors, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
 import { hasWebsiteAccess, WEBSITE_ACCESS } from "./edgeHandle"
 import { ActionDispatcher } from "../state"
 import { showMessage } from "./actions"
@@ -50,16 +50,24 @@ function shorten(text: string | undefined, max = 60): string {
   return value.length > max ? value.slice(0, max - 1) + "…" : value
 }
 
-/** tooltip of the watch indicator of a link (selector: an element watch) */
+/** tooltip of the watch indicator of a link (selector: an element watch, its selectors one per line) */
 export function describeWatchedPage(page: IWatchedPage | undefined, byFolder: boolean, selector?: string): string {
-  const watching = selector ? `Watching the element "${selector}"` : byFolder ? "Watched with its folder" : "Watching for changes"
+  const selectors = splitSelectors(selector)
+  // with several selectors, each text is shown after its selector
+  const label = (i: number) => selectors.length > 1 ? `${selectors[i]}: ` : ""
+  const watching = selectors.length > 1 ? `Watching ${selectors.length} elements`
+    : selector ? `Watching the element "${selector}"` : byFolder ? "Watched with its folder" : "Watching for changes"
   if (!page?.checkedAt || (page.selector || undefined) !== selector) {
     return `${watching} · not checked yet`
   }
   if (page.changedAt) {
     const times = page.changes && page.changes > 1 ? ` · ${page.changes} changes since you last looked` : ""
     if (selector) {
-      return `Changed ${formatDate(page.changedAt)}: "${shorten(page.seenValue)}" → "${shorten(page.value)}"${times}. Open it to mark it as seen.`
+      // only the elements that changed
+      const changes = selectors
+        .map((_s, i) => page.seenValues?.[i] !== page.values?.[i] ? `${label(i)}"${shorten(page.seenValues?.[i])}" → "${shorten(page.values?.[i])}"` : "")
+        .filter(Boolean)
+      return `Changed ${formatDate(page.changedAt)}: ${changes.join(" · ")}${times}. Open it to mark it as seen.`
     }
     const share = page.percent !== undefined ? ` · about ${Math.max(1, page.percent)}% of the text` : ""
     return `Changed ${formatDate(page.changedAt)}${share}${times}. Open it to mark it as seen.`
@@ -67,7 +75,7 @@ export function describeWatchedPage(page: IWatchedPage | undefined, byFolder: bo
   if (page.error) {
     return `${watching} · last check failed: ${page.error}`
   }
-  const now = selector && page.value !== undefined ? ` · now "${shorten(page.value)}"` : ""
+  const now = selector && page.values ? ` · now ${selectors.map((_s, i) => `${label(i)}"${shorten(page.values?.[i])}"`).join(", ")}` : ""
   return `${watching}${now} · no changes since you last looked · checked ${formatDate(page.checkedAt)}`
 }
 

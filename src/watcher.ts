@@ -7,7 +7,7 @@
 //    offscreen document (src/offscreen), as the service worker can't parse HTML
 
 import { changedPercent, fingerprintHtml, fingerprintText, PageFingerprint } from "./newtab/helpers/fingerprint"
-import { getWatchedPages, IWatchConfig, IWatchedPage, WATCH_CHECK_MINUTES, WATCH_STORAGE_KEY, WATCH_VALUE_MAX_LENGTH, watchKey, WatchState } from "./newtab/helpers/watch"
+import { getWatchedPages, IWatchConfig, IWatchedPage, splitSelectors, WATCH_CHECK_MINUTES, WATCH_STORAGE_KEY, WATCH_VALUE_MAX_LENGTH, watchKey, WatchState } from "./newtab/helpers/watch"
 import { hasWebsiteAccess } from "./newtab/helpers/edgeHandle"
 import { IFolder } from "./newtab/helpers/types"
 
@@ -19,8 +19,8 @@ const SEEN_AGAIN_AFTER_MS = 60 * 1000 // opening an unchanged page again within 
 const OFFSCREEN_PATH = "offscreen.html"
 const OFFSCREEN_IDLE_MS = 60 * 1000 // closed a minute after the last use
 
-// value: the text of the elements of an element watch
-type CheckResult = (PageFingerprint & { value?: string }) | { error: string }
+// values: the text of the elements of each selector of an element watch
+type CheckResult = (PageFingerprint & { values?: string[] }) | { error: string }
 
 // state changes one after the other (checks run in parallel)
 let stateQueue: Promise<void> = Promise.resolve()
@@ -74,13 +74,13 @@ function ensureOffscreen(): Promise<void> {
   return offscreenReady
 }
 
-async function extractElements(html: string, selector: string): Promise<{ text: string } | { error: string }> {
+async function extractElements(html: string, selectors: string[]): Promise<{ texts: string[] } | { error: string }> {
   try {
     await ensureOffscreen()
   } catch (e) {
     return { error: "this browser can't check elements of pages" }
   }
-  return new Promise(resolve => chrome.runtime.sendMessage({ type: "watch-extract", target: "offscreen", html, selector }, response => {
+  return new Promise(resolve => chrome.runtime.sendMessage({ type: "watch-extract", target: "offscreen", html, selectors }, response => {
     resolve(chrome.runtime.lastError || !response ? { error: "the page could not be read" } : response)
   }))
 }
@@ -102,11 +102,11 @@ async function fetchFingerprint(url: string, selector?: string): Promise<CheckRe
     if (!selector) {
       return fingerprintHtml(html)
     }
-    const elements = await extractElements(html, selector)
+    const elements = await extractElements(html, splitSelectors(selector))
     if ("error" in elements) {
       return elements
     }
-    return { ...fingerprintText(elements.text), value: elements.text.slice(0, WATCH_VALUE_MAX_LENGTH) }
+    return { ...fingerprintText(elements.texts.join("\n")), values: elements.texts.map(t => t.slice(0, WATCH_VALUE_MAX_LENGTH)) }
   } catch (e) {
     return { error: "the page could not be loaded" }
   } finally {
@@ -115,9 +115,9 @@ async function fetchFingerprint(url: string, selector?: string): Promise<CheckRe
 }
 
 /** the fingerprint of the page as seen now */
-function seenNow(result: PageFingerprint & { value?: string }, selector: string | undefined, now: number): IWatchedPage {
+function seenNow(result: PageFingerprint & { values?: string[] }, selector: string | undefined, now: number): IWatchedPage {
   return selector
-    ? { selector, seenHash: result.hash, seenValue: result.value, hash: result.hash, value: result.value, checkedAt: now }
+    ? { selector, seenHash: result.hash, seenValues: result.values, hash: result.hash, values: result.values, checkedAt: now }
     : { seenHash: result.hash, seenSig: result.sig, hash: result.hash, checkedAt: now }
 }
 
@@ -142,9 +142,9 @@ function applyCheck(page: IWatchedPage | undefined, result: CheckResult, now: nu
     return {
       selector,
       seenHash: page.seenHash,
-      seenValue: page.seenValue,
+      seenValues: page.seenValues,
       hash: result.hash,
-      value: result.value,
+      values: result.values,
       checkedAt: now,
       changedAt: newVersion || !page.changedAt ? now : page.changedAt,
       changes: newVersion || !page.changes ? (page.changes ?? 0) + 1 : page.changes
@@ -206,7 +206,7 @@ async function markSeen(key: string, { url, selector }: IWatchConfig) {
     if ("error" in result) {
       // keep the last known version as seen
       state[key] = sameKind(page, selector)
-        ? { ...page, seenHash: page?.hash ?? page?.seenHash, seenValue: page?.value ?? page?.seenValue, changedAt: undefined, changes: undefined, percent: undefined, checkedAt: now, error: result.error }
+        ? { ...page, seenHash: page?.hash ?? page?.seenHash, seenValues: page?.values ?? page?.seenValues, changedAt: undefined, changes: undefined, percent: undefined, checkedAt: now, error: result.error }
         : { selector, checkedAt: now, error: result.error }
     } else {
       state[key] = seenNow(result, selector, now)
