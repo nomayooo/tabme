@@ -5,6 +5,9 @@ const GUTTER_HIT_PADDING = 12
 const FIRST_GUTTER_EXTRA = 40 // the first gutter reaches into the empty space before the folders of the column
 const SCROLL_ZONE = 60
 const SCROLL_SPEED = 12
+// the zone at the bottom edge of a section where a dropped folder goes under the section
+const BELOW_ZONE_INSIDE = 14
+const BELOW_ZONE_OUTSIDE = 30
 
 /**
  * Dragging a folder (by its title) in the Grid layout: into another column, between columns
@@ -130,6 +133,34 @@ export function runGridFolderDrag(
     return undefined
   }
 
+  // just under a section (its bottom edge): a new row of folders under it, on a line of its own
+  const findBelowSection = (x: number, y: number): GridDropTarget | undefined => {
+    const sections = Array.from(document.querySelectorAll(".grid--sections > .grid-section")) as HTMLElement[]
+    for (const section of sections) {
+      const r = section.getBoundingClientRect()
+      if (x < r.left || x > r.right || y < r.bottom - BELOW_ZONE_INSIDE || y > r.bottom + BELOW_ZONE_OUTSIDE) {
+        continue
+      }
+      // small sections side by side stay together: the new row goes after the last one of the line (or the folders
+      // next to it)
+      let last: HTMLElement = section
+      let lineRight = r.right
+      let lineBottom = r.bottom
+      for (let el = section.nextElementSibling as HTMLElement | null; el?.dataset.row !== undefined; el = el.nextElementSibling as HTMLElement | null) {
+        const er = el.getBoundingClientRect()
+        if (er.top >= r.bottom - 4 || er.left < r.left) {
+          break // on the next line
+        }
+        last = el
+        lineRight = Math.max(lineRight, er.right)
+        lineBottom = Math.max(lineBottom, er.bottom)
+      }
+      showLine(r.left + 8, lineBottom + 4, lineRight - r.left - 16, 4)
+      return { kind: "below-section", row: parseInt(last.dataset.row!, 10) }
+    }
+    return undefined
+  }
+
   const findTarget = (x: number, y: number): GridDropTarget | undefined => {
     indicator!.style.display = "none"
     outline!.style.display = "none"
@@ -154,6 +185,12 @@ export function runGridFolderDrag(
         setGap(undefined, "marginTop")
         return { kind: "new-row" }
       }
+    }
+
+    const below = findBelowSection(x, y)
+    if (below) {
+      setGap(undefined, "marginTop")
+      return below
     }
 
     const gutters = Array.from(document.querySelectorAll(".grid-gutter")) as HTMLElement[]
