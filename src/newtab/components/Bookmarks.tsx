@@ -14,7 +14,7 @@ import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { createFolder, getCanDragChecker, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage, showMessageWithUndo } from "../helpers/actions"
 import { clearPressedKeys } from "../helpers/keyboardManager"
 import { Folder } from "./Folder"
-import { getSectionBackground, SectionHeader, SectionResizeHandle } from "./SectionHeader"
+import { getSectionBackground, getSectionColorVar, SectionHeader, SectionResizeHandle } from "./SectionHeader"
 import { DropdownMenu } from "./DropdownMenu"
 import { SpacesBar } from "./SpacesBar"
 import { InlineInput } from "./InlineInput"
@@ -598,7 +598,7 @@ export function Bookmarks(props: {
                   key={section.id}
                   data-section-id={section.id}
                   data-row={row}
-                  style={{ background: getSectionBackground(section.color), minHeight: section.minHeight }}
+                  style={{ background: getSectionBackground(section.color), minHeight: section.minHeight, ...getSectionColorVar(section.color) }}
                   onContextMenu={e => onSectionContextMenu(e, row)}>
         <SectionHeader section={section}
                        spaceId={space!.id}

@@ -168,6 +168,11 @@ export function getSectionBackground(color: string | undefined): string | undefi
   return color && /^#[0-9a-f]{6}$/i.test(color) ? color + "40" : undefined
 }
 
+/** the solid color of a section as a CSS variable (the line under its title) */
+export function getSectionColorVar(color: string | undefined): React.CSSProperties {
+  return color && /^#[0-9a-f]{6}$/i.test(color) ? { ["--section-color" as any]: color } : {}
+}
+
 const GUTTER_WIDTH = 8
 const NEW_COLUMN_WIDTH = 372 // width of a column with the default span
 
