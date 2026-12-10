@@ -9,6 +9,9 @@ export interface ISpace {
   // rows of folders outside of sections that are shown next to the section before them (when it is not full width),
   // instead of on a line of their own
   besideRows?: number[]
+  // rows of folders outside of sections that are shown right under the small section before them, in its column
+  // (each column of the board stacks on its own, they don't line up)
+  underRows?: number[]
 }
 
 // an area of the board with its own title and background color, it contains a row of the Grid

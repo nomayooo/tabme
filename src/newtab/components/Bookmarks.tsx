@@ -380,7 +380,7 @@ export function Bookmarks(props: {
 
   function onBoardContextMenu(e: React.MouseEvent) {
     const target = e.target as HTMLElement
-    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row")) {
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row, .grid-section-stack")) {
       return
     }
     e.preventDefault()
@@ -407,7 +407,7 @@ export function Bookmarks(props: {
   function onBoardDoubleClick(e: React.MouseEvent) {
     // double click on empty area of the board creates a sticky note
     const target = e.target as HTMLElement
-    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row")) {
+    if (target !== e.currentTarget && !target.matches(".grid, .grid-row, .grid-column, .grid-gutter, .grid-section, .grid-plain-row, .grid-section-stack")) {
       return
     }
     // notes are positioned relative to the board, also when clicking an empty part of a Grid column
@@ -513,8 +513,14 @@ export function Bookmarks(props: {
   // or to a new row after everything
   // (not to folders next to a section)
   const besideRows = space?.besideRows ?? []
-  const isBeside = (row: number) => besideRows.includes(row) && !sections?.[row] && !!sections?.[row - 1] && sections[row - 1]!.columns !== undefined
-  const plainRows = rows.filter(r => !sections?.[r] && !isBeside(r))
+  const underRows = space?.underRows ?? []
+  const isSmallSection = (row: number) => !!sections?.[row] && sections[row]!.columns !== undefined
+  // folders right under a small section, in its column
+  const isUnder = (row: number) => underRows.includes(row) && !sections?.[row] && isSmallSection(row - 1)
+  // folders next to a small section (and the folders under it)
+  const isBeside = (row: number) => besideRows.includes(row) && !sections?.[row]
+    && (isSmallSection(row - 1) || (isUnder(row - 1) && isSmallSection(row - 2)))
+  const plainRows = rows.filter(r => !sections?.[r] && !isBeside(r) && !isUnder(r))
   const rowsCount = Math.max(sections?.length ?? 0, rows.length > 0 ? lastRow + 1 : 0)
   const defaultRow = sections ? plainRows.length > 0 ? plainRows[plainRows.length - 1] : rowsCount : lastRow
   const unplacedRow = defaultRow
@@ -575,8 +581,8 @@ export function Bookmarks(props: {
       }
       if (!section) {
         // folders outside of sections
-        if (isEmpty && row !== creatingFolderRowShown) {
-          return null
+        if (isUnder(row) || (isEmpty && row !== creatingFolderRowShown)) {
+          return null // (folders under a section are shown with it)
         }
         const showBox = row === creatingFolderRowShown
         // folders next to the (small) section before them, outside of it
@@ -588,7 +594,7 @@ export function Bookmarks(props: {
       // the box is in the first empty column of a section with a width, otherwise in its shortest column
       const usedCols = rowsMap.get(row)?.size ?? 0
       const boxCol = section.columns !== undefined && usedCols < section.columns ? usedCols : getShortestColumn(row)
-      return <div className={"grid-section" + (section.columns === undefined ? " grid-section--full" : "")}
+      const sectionEl = <div className={"grid-section" + (section.columns === undefined ? " grid-section--full" : "")}
                   key={section.id}
                   data-section-id={section.id}
                   data-row={row}
@@ -610,6 +616,16 @@ export function Bookmarks(props: {
         {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section.columns ?? 1)}
         {filtering ? null : <SectionResizeHandle section={section} spaceId={space!.id} row={row}/>}
       </div>
+      // folders right under a small section: in its column, under it (the columns of the board don't line up)
+      if (isUnder(row + 1) && !(filtering && !rowsMap.has(row + 1))) {
+        return <div className="grid-section-stack" key={`stack-${section.id}`} data-row={row}>
+          {sectionEl}
+          <div className="grid-plain-row grid-plain-row--under" data-row={row + 1}>
+            {renderRow(row + 1, undefined, null)}
+          </div>
+        </div>
+      }
+      return sectionEl
     })
   }
 

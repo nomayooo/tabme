@@ -108,8 +108,10 @@ export function runGridFolderDrag(
   const findBesideSection = (x: number, y: number): GridDropTarget | undefined => {
     const boardRight = board?.getBoundingClientRect().right ?? window.innerWidth
     const columnWidth = (folderEl.closest(".grid-column") as HTMLElement | null)?.getBoundingClientRect().width ?? 300
-    const smallSections = Array.from(document.querySelectorAll(".grid--sections > .grid-section:not(.grid-section--full)")) as HTMLElement[]
-    for (const section of smallSections) {
+    const smallSections = Array.from(document.querySelectorAll(".grid--sections .grid-section:not(.grid-section--full)")) as HTMLElement[]
+    for (const sectionEl of smallSections) {
+      // with the folders under it
+      const section = (sectionEl.closest(".grid-section-stack") as HTMLElement | null) ?? sectionEl
       const r = section.getBoundingClientRect()
       if (y < r.top || y > r.bottom) {
         continue
@@ -128,18 +130,23 @@ export function runGridFolderDrag(
       }
       const width = Math.min(folderHeader.getBoundingClientRect().width + 16, Math.max(80, right - left - 24))
       Object.assign(besideBox!.style, { display: "block", left: `${left + 12}px`, top: `${r.top}px`, width: `${width}px`, height: `${Math.min(r.height, outlineHeight + 24)}px` })
-      return { kind: "beside-section", row: parseInt(section.dataset.row!, 10) }
+      return { kind: "beside-section", row: parseInt(sectionEl.dataset.row!, 10) }
     }
     return undefined
   }
 
-  // just under a section (its bottom edge): a new row of folders under it, on a line of its own
+  // just under a section (its bottom edge): a small section gets the folder right under it, in its column;
+  // a full width one in a new row of folders under it, on a line of its own
   const findBelowSection = (x: number, y: number): GridDropTarget | undefined => {
-    const sections = Array.from(document.querySelectorAll(".grid--sections > .grid-section")) as HTMLElement[]
+    const sections = Array.from(document.querySelectorAll(".grid--sections .grid-section")) as HTMLElement[]
     for (const section of sections) {
       const r = section.getBoundingClientRect()
       if (x < r.left || x > r.right || y < r.bottom - BELOW_ZONE_INSIDE || y > r.bottom + BELOW_ZONE_OUTSIDE) {
         continue
+      }
+      if (!section.classList.contains("grid-section--full")) {
+        showLine(r.left + 8, r.bottom + 4, r.width - 16, 4)
+        return { kind: "under-section", row: parseInt(section.dataset.row!, 10) }
       }
       // small sections side by side stay together: the new row goes after the last one of the line (or the folders
       // next to it)

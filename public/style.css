@@ -5070,3 +5070,24 @@ body.section-resizing * {
     background-color: rgba(37, 99, 235, 0.06);
     pointer-events: none;
 }
+
+/* a small section with the folders right under it, in one column of the board (the columns don't line up) */
+.grid.grid--sections .grid-section-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    max-width: 100%;
+}
+
+.grid.grid--sections .grid-section-stack > .grid-section {
+    align-self: stretch;
+}
+
+.grid.grid--sections .grid-plain-row--under {
+    flex-basis: auto;
+}
+
+.grid.grid--sections .grid-plain-row--under > .grid-row {
+    margin-left: -56px;
+}
