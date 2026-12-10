@@ -6,6 +6,17 @@
   so the user can review and merge it on GitHub (or update the already open PR of that branch).
 - Keep using the same branch for follow-up changes until the user asks for a new one.
 
+## Visual changes need approval first
+
+Before building any change to how Tabme looks (layout, colours, spacing, headings, icons, menus, new UI
+elements), show it to the user and wait for their approval:
+
+- Render the idea on the real dashboard (Playwright screenshots of the built extension), in the dark and
+  light theme. When there is more than one reasonable design, show a few options side by side, labelled.
+- Send the screenshots to the user and ask which one to build (or whether to go ahead).
+- Only implement, commit and push after the user approves. Changes that don't affect the look
+  (logic, data, fixes with no visual difference) don't need this.
+
 ## After finishing a feature
 
 When a feature is ready for testing, commit and push the branch, then always give the user
