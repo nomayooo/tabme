@@ -58,7 +58,8 @@
     "unlimitedStorage",
     "scripting",
     "activeTab",
-    "alarms"
+    "alarms",
+    "offscreen"
   ],
   "web_accessible_resources": [
     {

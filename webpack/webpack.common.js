@@ -8,6 +8,7 @@ module.exports = {
 		mini: path.join(srcDir, "mini/mini.tsx"), // popup and side panel
 		background: path.join(srcDir, "background.ts"),
 		embed: path.join(srcDir, "embed/embed.ts"), // inline Tabme (Alt+I), injected into web pages
+		offscreen: path.join(srcDir, "offscreen/offscreen.ts"), // parses pages for element watches (background)
 	},
 	output: {
 		path: path.join(__dirname, "../dist/js"),
@@ -16,8 +17,9 @@ module.exports = {
 	optimization: {
 		splitChunks: {
 			name: "vendor",
-			// the background service worker and the injected embed script load alone, so they must not depend on vendor.js
-			chunks: (chunk) => chunk.name !== "background" && chunk.name !== "embed",
+			// the background service worker, the injected embed script and the offscreen page load alone,
+			// so they must not depend on vendor.js
+			chunks: (chunk) => !["background", "embed", "offscreen"].includes(chunk.name),
 		},
 	},
 	module: {

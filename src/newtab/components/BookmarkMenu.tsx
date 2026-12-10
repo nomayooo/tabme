@@ -1,4 +1,4 @@
-import { canWatch, isItemWatched } from "../helpers/watch"
+import { canWatch, getWatchSelector, isItemWatched } from "../helpers/watch"
 import { checkPagesNow, ensureWebsiteAccess } from "../helpers/watchUi"
 import { getShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useState } from "react"
@@ -23,13 +23,18 @@ export function BookmarkMenu(props: {
   const [url, setUrl] = useState(props.item.url)
   const [newTag, setNewTag] = useState("")
   const [showFolders, setShowFolders] = useState(false)
+  // element watch: the CSS selector field
+  const watchSelector = getWatchSelector(props.item)
+  const [showSelector, setShowSelector] = useState(false)
+  const [selector, setSelector] = useState(watchSelector ?? "")
+  const [selectorError, setSelectorError] = useState("")
 
   const itemTags = props.item.tags ?? []
   const allTags = getAllTags(props.appState.folders).map(t => t.tag)
   const tagsToShow = Array.from(new Set([...itemTags, ...allTags]))
   const otherFolders = getSpaceFolders(props.appState).filter(f => f.id !== props.folder.id && !f.archived)
 
-  function update(newProps: { newTitle?: string, url?: string, tags?: string[], watch?: boolean }) {
+  function update(newProps: { newTitle?: string, url?: string, tags?: string[], watch?: boolean, watchSelector?: string }) {
     dispatch({
       type: Action.UpdateFolderItem,
       folderId: props.folder.id,
@@ -96,14 +101,16 @@ export function BookmarkMenu(props: {
 
   const isFavorite = props.appState.favorites.some(f => f.url === props.item.url)
 
-  function onToggleWatch() {
-    const watch = !props.item.watch
+  // selector: an element watch, "" for a basic watch (the whole page), undefined to stop watching
+  function setWatch(newSelector: string | undefined) {
     const apply = () => {
-      update({ watch })
-      showMessage(watch ? "Watching this page: a dot shows when it changes" : "Stopped watching this page", dispatch)
+      update({ watch: newSelector !== undefined, watchSelector: newSelector ?? "" })
+      showMessage(newSelector === undefined ? "Stopped watching this page"
+        : newSelector ? `Watching "${newSelector}" on this page: a dot shows when its text changes`
+          : "Watching this page: a dot shows when it changes", dispatch)
     }
     props.onClose()
-    if (!watch) {
+    if (newSelector === undefined) {
       apply()
       return
     }
@@ -111,6 +118,77 @@ export function BookmarkMenu(props: {
     ensureWebsiteAccess().then(granted => granted
       ? apply()
       : showMessage("Watching pages needs access to websites", dispatch))
+  }
+
+  function onSaveSelector() {
+    const value = selector.trim()
+    if (value === "") {
+      setSelectorError("Type a CSS selector, e.g. .post-count")
+      return
+    }
+    try {
+      document.createDocumentFragment().querySelector(value)
+    } catch (e) {
+      setSelectorError("This is not a valid CSS selector")
+      return
+    }
+    setWatch(value)
+  }
+
+  function renderWatchButtons() {
+    if (!canWatch(props.item)) {
+      return null
+    }
+    const elementButton = (label: string) => (
+      <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowSelector(!showSelector)}>
+        {label} <span>{showSelector ? "↓" : "→"}</span>
+      </button>
+    )
+    return <>
+      {watchSelector
+        ? <>
+          <button className="dropdown-menu__button" onClick={() => setWatch(undefined)}>Stop watching</button>
+          {elementButton("Change watched element")}
+          {showSelector ? renderSelectorField() : null}
+          <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => setWatch("")}
+                  title="Compare the main text of the whole page">Watch the whole page instead</button>
+        </>
+        : <>
+          {props.item.watch
+            ? <button className="dropdown-menu__button" onClick={() => setWatch(undefined)}>Stop watching</button>
+            : props.folder.watch
+              ? <button className="dropdown-menu__button dropdown-menu__button--secondary" disabled title="All the links of this folder are watched (folder menu)">Watched with its folder</button>
+              : <button className="dropdown-menu__button" onClick={() => setWatch("")}>Watch for changes</button>}
+          {elementButton(props.item.watch || props.folder.watch ? "Watch an element instead" : "Watch an element")}
+          {showSelector ? renderSelectorField() : null}
+        </>}
+    </>
+  }
+
+  function renderSelectorField() {
+    return <div className="watch-selector" onMouseDown={e => e.stopPropagation()}>
+      <div className="watch-selector__row">
+        <input className="bookmark-form__input"
+               placeholder="CSS selector, e.g. .post-count"
+               value={selector}
+               autoFocus
+               spellCheck={false}
+               onChange={e => {
+                 setSelector(e.target.value)
+                 setSelectorError("")
+               }}
+               onKeyDown={e => {
+                 if (e.key === "Enter") {
+                   e.preventDefault()
+                   onSaveSelector()
+                 }
+               }}/>
+        <button className="btn__setting primary watch-selector__save" onClick={onSaveSelector}>Watch</button>
+      </div>
+      <div className={"watch-selector__hint" + (selectorError ? " watch-selector__hint--error" : "")}>
+        {selectorError || "Only the text of the matching elements is compared. To find a selector, right-click the element on the page → Inspect."}
+      </div>
+    </div>
   }
 
   function onToggleFavorite() {
@@ -201,13 +279,7 @@ export function BookmarkMenu(props: {
     <button className="dropdown-menu__button" onClick={onOpenNewTab}>Open in New Tab</button>
     <button className="dropdown-menu__button" onClick={onCopyUrl}>Copy url</button>
     <button className="dropdown-menu__button" onClick={onToggleFavorite}>{isFavorite ? "Remove favorite" : "Save to favorite"}</button>
-    {
-      canWatch(props.item)
-        ? props.folder.watch
-          ? <button className="dropdown-menu__button dropdown-menu__button--secondary" disabled title="All the links of this folder are watched (folder menu)">Watched with its folder</button>
-          : <button className="dropdown-menu__button" onClick={onToggleWatch}>{props.item.watch ? "Stop watching" : "Watch for changes"}</button>
-        : null
-    }
+    {renderWatchButtons()}
     {
       isItemWatched(props.item, props.folder)
         ? <button className="dropdown-menu__button" onClick={() => {

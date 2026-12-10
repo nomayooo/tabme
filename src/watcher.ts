@@ -3,9 +3,11 @@
 //  - a page whose main text differs from when it was last seen gets the "changed" dot
 //  - opening a watched page in any tab clears the dot and takes a new fingerprint (rolling changes)
 //  - links that start being watched get their first fingerprint right away
+//  - element watches compare only the text of the elements matching their CSS selector, found by the
+//    offscreen document (src/offscreen), as the service worker can't parse HTML
 
-import { changedPercent, fingerprintHtml, PageFingerprint } from "./newtab/helpers/fingerprint"
-import { getWatchedUrls, IWatchedPage, WATCH_CHECK_MINUTES, WATCH_STORAGE_KEY, watchKey, WatchState } from "./newtab/helpers/watch"
+import { changedPercent, fingerprintHtml, fingerprintText, PageFingerprint } from "./newtab/helpers/fingerprint"
+import { getWatchedPages, IWatchConfig, IWatchedPage, WATCH_CHECK_MINUTES, WATCH_STORAGE_KEY, WATCH_VALUE_MAX_LENGTH, watchKey, WatchState } from "./newtab/helpers/watch"
 import { hasWebsiteAccess } from "./newtab/helpers/edgeHandle"
 import { IFolder } from "./newtab/helpers/types"
 
@@ -14,7 +16,11 @@ const FETCH_TIMEOUT_MS = 20000
 const PARALLEL_CHECKS = 3
 const SEEN_AGAIN_AFTER_MS = 60 * 1000 // opening an unchanged page again within a minute doesn't download it again
 
-type CheckResult = PageFingerprint | { error: string }
+const OFFSCREEN_PATH = "offscreen.html"
+const OFFSCREEN_IDLE_MS = 60 * 1000 // closed a minute after the last use
+
+// value: the text of the elements of an element watch
+type CheckResult = (PageFingerprint & { value?: string }) | { error: string }
 
 // state changes one after the other (checks run in parallel)
 let stateQueue: Promise<void> = Promise.resolve()
@@ -34,11 +40,52 @@ function getState(): Promise<WatchState> {
   return new Promise(resolve => chrome.storage.local.get(WATCH_STORAGE_KEY, res => resolve(res[WATCH_STORAGE_KEY] || {})))
 }
 
-function getWatched(): Promise<Map<string, string>> {
-  return new Promise(resolve => chrome.storage.local.get("folders", res => resolve(getWatchedUrls((res.folders || []) as IFolder[]))))
+function getWatched(): Promise<Map<string, IWatchConfig>> {
+  return new Promise(resolve => chrome.storage.local.get("folders", res => resolve(getWatchedPages((res.folders || []) as IFolder[]))))
 }
 
-async function fetchFingerprint(url: string): Promise<CheckResult> {
+// the offscreen document that parses pages for element watches
+let offscreenReady: Promise<void> | undefined
+let offscreenCloseTimer: ReturnType<typeof setTimeout> | undefined
+
+function ensureOffscreen(): Promise<void> {
+  const offscreen = (chrome as any).offscreen
+  if (!offscreen) {
+    return Promise.reject(new Error("no offscreen"))
+  }
+  if (!offscreenReady) {
+    offscreenReady = (offscreen.createDocument({
+      url: OFFSCREEN_PATH,
+      reasons: ["DOM_PARSER"],
+      justification: "Find the elements of watched pages"
+    }) as Promise<void>).catch((e: Error) => {
+      // already open (e.g. after the service worker restarted)
+      if (!/single offscreen/i.test(String(e?.message))) {
+        offscreenReady = undefined
+        throw e
+      }
+    })
+  }
+  clearTimeout(offscreenCloseTimer as any)
+  offscreenCloseTimer = setTimeout(() => {
+    offscreenReady = undefined
+    offscreen.closeDocument?.().catch(() => {})
+  }, OFFSCREEN_IDLE_MS)
+  return offscreenReady
+}
+
+async function extractElements(html: string, selector: string): Promise<{ text: string } | { error: string }> {
+  try {
+    await ensureOffscreen()
+  } catch (e) {
+    return { error: "this browser can't check elements of pages" }
+  }
+  return new Promise(resolve => chrome.runtime.sendMessage({ type: "watch-extract", target: "offscreen", html, selector }, response => {
+    resolve(chrome.runtime.lastError || !response ? { error: "the page could not be read" } : response)
+  }))
+}
+
+async function fetchFingerprint(url: string, selector?: string): Promise<CheckResult> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {
@@ -51,7 +98,15 @@ async function fetchFingerprint(url: string): Promise<CheckResult> {
     if (type && !/html|xml|text\/plain/i.test(type)) {
       return { error: "only web pages can be watched" }
     }
-    return fingerprintHtml(await response.text())
+    const html = await response.text()
+    if (!selector) {
+      return fingerprintHtml(html)
+    }
+    const elements = await extractElements(html, selector)
+    if ("error" in elements) {
+      return elements
+    }
+    return { ...fingerprintText(elements.text), value: elements.text.slice(0, WATCH_VALUE_MAX_LENGTH) }
   } catch (e) {
     return { error: "the page could not be loaded" }
   } finally {
@@ -59,17 +114,42 @@ async function fetchFingerprint(url: string): Promise<CheckResult> {
   }
 }
 
-function applyCheck(page: IWatchedPage | undefined, result: CheckResult, now: number): IWatchedPage {
+/** the fingerprint of the page as seen now */
+function seenNow(result: PageFingerprint & { value?: string }, selector: string | undefined, now: number): IWatchedPage {
+  return selector
+    ? { selector, seenHash: result.hash, seenValue: result.value, hash: result.hash, value: result.value, checkedAt: now }
+    : { seenHash: result.hash, seenSig: result.sig, hash: result.hash, checkedAt: now }
+}
+
+/** whether the fingerprints of the page were taken the same way as the watch checks it now */
+function sameKind(page: IWatchedPage | undefined, selector: string | undefined): boolean {
+  return (page?.selector || undefined) === (selector || undefined)
+}
+
+function applyCheck(page: IWatchedPage | undefined, result: CheckResult, now: number, selector?: string): IWatchedPage {
   if ("error" in result) {
-    return { ...page, checkedAt: now, error: result.error }
+    // (an error of another kind of watch: no fingerprint of this kind yet)
+    return sameKind(page, selector) ? { ...page, checkedAt: now, error: result.error } : { selector, checkedAt: now, error: result.error }
   }
-  if (!page?.seenHash) {
-    return { seenHash: result.hash, seenSig: result.sig, hash: result.hash, checkedAt: now } // first fingerprint
+  if (!page?.seenHash || !sameKind(page, selector)) {
+    return seenNow(result, selector, now) // first fingerprint
   }
   if (result.hash === page.seenHash) {
-    return { seenHash: page.seenHash, seenSig: page.seenSig, hash: result.hash, checkedAt: now } // as when last seen
+    return { ...seenNow(result, selector, now), seenSig: page.seenSig } // as when last seen
   }
   const newVersion = result.hash !== page.hash
+  if (selector) {
+    return {
+      selector,
+      seenHash: page.seenHash,
+      seenValue: page.seenValue,
+      hash: result.hash,
+      value: result.value,
+      checkedAt: now,
+      changedAt: newVersion || !page.changedAt ? now : page.changedAt,
+      changes: newVersion || !page.changes ? (page.changes ?? 0) + 1 : page.changes
+    }
+  }
   return {
     seenHash: page.seenHash,
     seenSig: page.seenSig,
@@ -95,10 +175,11 @@ export function checkWatchedPages(keys?: string[]): Promise<string> {
     const worker = async () => {
       while (next < list.length) {
         const key = list[next++]
-        const result = await fetchFingerprint(watched.get(key)!)
+        const { url, selector } = watched.get(key)!
+        const result = await fetchFingerprint(url, selector)
         const now = Date.now()
         await updateState(state => {
-          state[key] = applyCheck(state[key], result, now)
+          state[key] = applyCheck(state[key], result, now, selector)
         })
       }
     }
@@ -117,28 +198,30 @@ export function checkWatchedPages(keys?: string[]): Promise<string> {
 }
 
 /** the page was opened: no dot anymore, and its current version is the one that was seen */
-async function markSeen(key: string, url: string) {
-  const result = await fetchFingerprint(url)
+async function markSeen(key: string, { url, selector }: IWatchConfig) {
+  const result = await fetchFingerprint(url, selector)
   const now = Date.now()
   await updateState(state => {
     const page = state[key]
     if ("error" in result) {
       // keep the last known version as seen
-      state[key] = { ...page, seenHash: page?.hash ?? page?.seenHash, changedAt: undefined, changes: undefined, percent: undefined, checkedAt: now, error: result.error }
+      state[key] = sameKind(page, selector)
+        ? { ...page, seenHash: page?.hash ?? page?.seenHash, seenValue: page?.value ?? page?.seenValue, changedAt: undefined, changes: undefined, percent: undefined, checkedAt: now, error: result.error }
+        : { selector, checkedAt: now, error: result.error }
     } else {
-      state[key] = { seenHash: result.hash, seenSig: result.sig, hash: result.hash, checkedAt: now }
+      state[key] = seenNow(result, selector, now)
     }
   })
 }
 
-let watchedCache: Map<string, string> | undefined
+let watchedCache: Map<string, IWatchConfig> | undefined
 
 function refreshWatched() {
   getWatched().then(async watched => {
     watchedCache = watched
-    // links that started being watched: their first fingerprint
+    // links that started being watched, or are watched in another way now: their first fingerprint
     const state = await getState()
-    const missing = Array.from(watched.keys()).filter(key => !state[key]?.seenHash)
+    const missing = Array.from(watched.keys()).filter(key => !state[key]?.seenHash || !sameKind(state[key], watched.get(key)!.selector))
     if (missing.length > 0) {
       checkWatchedPages(missing)
     }
@@ -176,13 +259,13 @@ export function initWatcher() {
     const key = watchKey(tab.url)
     const check = async () => {
       const watched = watchedCache ?? await getWatched()
-      const url = watched.get(key)
-      if (!url) {
+      const config = watched.get(key)
+      if (!config) {
         return
       }
       const page = (await getState())[key]
       if (page?.changedAt || !page?.checkedAt || Date.now() - page.checkedAt > SEEN_AGAIN_AFTER_MS) {
-        await markSeen(key, url)
+        await markSeen(key, config)
       }
     }
     check()

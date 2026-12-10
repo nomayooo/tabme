@@ -1,4 +1,4 @@
-import { isItemWatched } from "../helpers/watch"
+import { getWatchSelector, isItemWatched } from "../helpers/watch"
 import { describeWatchedPage, getWatchedPage, useWatchState } from "../helpers/watchUi"
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
@@ -230,7 +230,7 @@ export function FolderItem(props: {
           watched
             ? <span className={"folder-item__watch" + (watchedPage?.changedAt ? " folder-item__watch--changed" : "")
               + (watchedPage?.error && !watchedPage.changedAt ? " folder-item__watch--error" : "")}
-                    title={describeWatchedPage(watchedPage, !props.item.watch)}>
+                    title={describeWatchedPage(watchedPage, !props.item.watch, getWatchSelector(props.item))}>
               <IconEye size={15}/>
             </span>
             : null

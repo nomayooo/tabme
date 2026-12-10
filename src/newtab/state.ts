@@ -279,6 +279,7 @@ export type FoldersAction =
   tags?: string[]
   collapsed?: boolean
   watch?: boolean
+  watchSelector?: string // "" for none
 }
   | { type: Action.DeleteFolderItem; itemId: number }
   | {
@@ -743,6 +744,9 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
       if (typeof action.watch !== "undefined") {
         newProps.watch = action.watch || undefined
+      }
+      if (typeof action.watchSelector !== "undefined") {
+        newProps.watchSelector = action.watchSelector || undefined
       }
       return {
         ...state,

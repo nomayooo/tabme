@@ -5005,3 +5005,36 @@ body.section-resizing * {
     background-color: #f2542d;
     box-shadow: 0 0 0 1.5px var(--button-background-color, #fff);
 }
+
+/* element watch: the CSS selector field in the bookmark menu */
+.watch-selector {
+    padding: 2px 8px 8px 10px;
+}
+
+.watch-selector__row {
+    display: flex;
+    gap: 6px;
+}
+
+.watch-selector .bookmark-form__input {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.btn__setting.watch-selector__save {
+    flex: none;
+    height: 32px;
+    margin: 0;
+    padding: 0 12px;
+}
+
+.watch-selector__hint {
+    margin-top: 6px;
+    color: var(--muted-text-color);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.watch-selector__hint--error {
+    color: #d93025;
+}
