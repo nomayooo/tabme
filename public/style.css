@@ -4398,20 +4398,23 @@ body.dark-theme {
     border: 1px dashed var(--input-border-color);
 }
 
+/* the title of a section, with a line in the section's color under it */
 .grid-section__header {
     position: relative;
     display: flex;
     align-items: center;
     gap: 6px;
     min-height: 36px;
-    padding: 6px 8px 2px 16px;
+    margin: 0 12px 6px;
+    padding: 10px 0 10px 4px;
+    border-bottom: 2px solid var(--section-color, var(--input-border-color));
 }
 
 .grid-section__title {
     overflow: hidden;
     min-width: 0;
     color: var(--main-text-color);
-    font-size: 17px;
+    font-size: 23px;
     font-weight: 700;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -4427,7 +4430,7 @@ body.dark-theme {
     background: var(--input-background-color);
     color: var(--main-text-color);
     font: inherit;
-    font-size: 17px;
+    font-size: 23px;
     font-weight: 700;
 }
 
