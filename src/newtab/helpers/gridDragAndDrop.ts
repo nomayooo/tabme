@@ -141,13 +141,21 @@ export function runGridFolderDrag(
     const sections = Array.from(document.querySelectorAll(".grid--sections .grid-section")) as HTMLElement[]
     for (const section of sections) {
       const r = section.getBoundingClientRect()
-      if (x < r.left || x > r.right || y < r.bottom - BELOW_ZONE_INSIDE || y > r.bottom + BELOW_ZONE_OUTSIDE) {
+      // the folders already under a small section (pushed down while the placeholder is shown above them)
+      const underRow = section.closest(".grid-section-stack")?.querySelector(":scope > .grid-plain-row--under") as HTMLElement | null
+      const placeholderShown = !!underRow && gapEl === underRow
+      const zoneBottom = r.bottom + (placeholderShown ? outlineHeight + 24 : BELOW_ZONE_OUTSIDE)
+      if (x < r.left || x > r.right || y < r.bottom - BELOW_ZONE_INSIDE || y > zoneBottom) {
         continue
       }
       if (!section.classList.contains("grid-section--full")) {
-        showLine(r.left + 8, r.bottom + 4, r.width - 16, 4)
+        // a placeholder of the folder right under the section, on top of the folders already there
+        setGap(underRow ?? undefined, "marginTop")
+        const width = Math.min(folderHeader.getBoundingClientRect().width + 16, r.width)
+        Object.assign(besideBox!.style, { display: "block", left: `${r.left}px`, top: `${r.bottom + 10}px`, width: `${width}px`, height: `${outlineHeight}px` })
         return { kind: "under-section", row: parseInt(section.dataset.row!, 10) }
       }
+      setGap(undefined, "marginTop")
       // small sections side by side stay together: the new row goes after the last one of the line (or the folders
       // next to it)
       let last: HTMLElement = section
@@ -196,7 +204,6 @@ export function runGridFolderDrag(
 
     const below = findBelowSection(x, y)
     if (below) {
-      setGap(undefined, "marginTop")
       return below
     }
 
