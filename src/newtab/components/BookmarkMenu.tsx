@@ -1,4 +1,4 @@
-import { canWatch, getWatchSelector, isItemWatched, splitSelectors } from "../helpers/watch"
+import { canWatch, getWatchSelector, isItemWatched, parseSelectorLine, splitSelectors } from "../helpers/watch"
 import { checkPagesNow, ensureWebsiteAccess } from "../helpers/watchUi"
 import { getShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useState } from "react"
@@ -128,8 +128,12 @@ export function BookmarkMenu(props: {
       setSelectorError("Type a CSS selector, e.g. .post-count")
       return
     }
-    for (const s of selectors) {
+    for (const line of selectors) {
+      const s = parseSelectorLine(line).selector
       try {
+        if (s === "") {
+          throw new Error("empty")
+        }
         document.createDocumentFragment().querySelector(s)
       } catch (e) {
         setSelectorError(selectors.length > 1 ? `"${s}" is not a valid CSS selector` : "This is not a valid CSS selector")
@@ -173,7 +177,7 @@ export function BookmarkMenu(props: {
     return <div className="watch-selector" onMouseDown={e => e.stopPropagation()}>
       <div className="watch-selector__row">
         <textarea className="bookmark-form__input watch-selector__input"
-                  placeholder={"CSS selectors, one per line, e.g.\n.post-count\n.member-count"}
+                  placeholder={"CSS selectors, one per line, e.g.\n.post-count\ncount: .post"}
                   value={selector}
                   rows={Math.min(6, Math.max(3, selector.split("\n").length + 1))}
                   autoFocus
@@ -192,7 +196,7 @@ export function BookmarkMenu(props: {
         <button className="btn__setting primary watch-selector__save" onClick={onSaveSelector}>Watch</button>
       </div>
       <div className={"watch-selector__hint" + (selectorError ? " watch-selector__hint--error" : "")}>
-        {selectorError || "One selector per line: each is compared on its own, and the dot shows which changed. To find a selector, right-click the element on the page → Inspect. Ctrl+Enter to watch."}
+        {selectorError || "One selector per line: each is compared on its own, and the dot shows which changed. Start a line with count: to compare only how many elements match (e.g. count: .post). To find a selector, right-click the element on the page → Inspect. Ctrl+Enter to watch."}
       </div>
     </div>
   }

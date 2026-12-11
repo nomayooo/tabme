@@ -88,6 +88,12 @@ export function getWatchedUrls(folders: IFolder[]): Map<string, string> {
   return result
 }
 
+/** a line of the selectors of an element watch: "count: .post" compares only how many elements match */
+export function parseSelectorLine(line: string): { selector: string, count: boolean } {
+  const match = /^count:\s*(.*)$/i.exec(line.trim())
+  return match ? { selector: match[1].trim(), count: true } : { selector: line.trim(), count: false }
+}
+
 /** the text of elements, as compared and shown: single spaces, matches separated by " · " */
 export function joinElementTexts(texts: string[]): string {
   return texts.map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ")
