@@ -179,6 +179,13 @@ export const IconSection = (p: IconProps) => <Svg {...p}>
   <rect x="13" y="11.5" width="4.5" height="5" rx="1"/>
 </Svg>
 
+// a domain watch (links watched with the selectors of their site)
+export const IconGlobe = (p: IconProps) => <Svg {...p}>
+  <circle cx="12" cy="12" r="9"/>
+  <path d="M3 12h18"/>
+  <path d="M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3Z"/>
+</Svg>
+
 export const IconEye = (p: IconProps) => <Svg {...p}>
   <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/>
   <circle cx="12" cy="12" r="2.8"/>

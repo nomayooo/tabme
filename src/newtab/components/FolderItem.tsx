@@ -1,4 +1,4 @@
-import { getWatchSelector, isItemWatched } from "../helpers/watch"
+import { getItemWatch } from "../helpers/watch"
 import { describeWatchedPage, getWatchedPage, useWatchState } from "../helpers/watchUi"
 import React, { useContext, useEffect, useRef, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
@@ -6,7 +6,7 @@ import { hlSearch, isCustomActionItem, isFolderItemNotUsed, findTabByURL, getGro
 import { Action, DispatchContext, IAppState, normalizeTag } from "../state"
 import { DropdownMenu } from "./DropdownMenu"
 import { BookmarkMenu, SelectionMenu } from "./BookmarkMenu"
-import { IconEye, IconMore, IconNewTab } from "./Icons"
+import { IconEye, IconGlobe, IconMore, IconNewTab } from "./Icons"
 import { Favicon } from "./Favicon"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
@@ -135,9 +135,10 @@ export function FolderItem(props: {
     }
   }
 
-  // watched for changes: an eye, with a dot when the page changed since it was last seen
+  // watched for changes: an eye (a globe for a domain watch), with a dot when the page changed since it was last seen
   const watchState = useWatchState()
-  const watched = isItemWatched(props.item, props.folder)
+  const itemWatch = getItemWatch(props.item, props.folder, props.appState.watchDomains)
+  const watched = !!itemWatch
   const watchedPage = watched ? getWatchedPage(watchState, props.item.url) : undefined
   const multiSelected = props.appState.selectedItemIds.length > 1 && props.appState.selectedItemIds.includes(props.item.id)
   const folderItemOpened = !!findTabByURL(props.item.url, props.appState.tabs)
@@ -230,8 +231,8 @@ export function FolderItem(props: {
           watched
             ? <span className={"folder-item__watch" + (watchedPage?.changedAt ? " folder-item__watch--changed" : "")
               + (watchedPage?.error && !watchedPage.changedAt ? " folder-item__watch--error" : "")}
-                    title={describeWatchedPage(watchedPage, !props.item.watch, getWatchSelector(props.item))}>
-              <IconEye size={15}/>
+                    title={describeWatchedPage(watchedPage, !props.item.watch, itemWatch?.selector, itemWatch?.domain)}>
+              {itemWatch?.domain ? <IconGlobe size={15}/> : <IconEye size={15}/>}
             </span>
             : null
         }

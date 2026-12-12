@@ -1,5 +1,5 @@
-import { canWatch, getWatchSelector, isItemWatched, parseSelectorLine, splitSelectors } from "../helpers/watch"
-import { checkPagesNow, ensureWebsiteAccess } from "../helpers/watchUi"
+import { canWatch, findWatchDomain, getItemWatch, getUrlDomain, getWatchSelector, splitSelectors } from "../helpers/watch"
+import { checkPagesNow, countDomainLinks, ensureWebsiteAccess, validateSelectors } from "../helpers/watchUi"
 import { getShortcuts, withShortcut } from "../helpers/shortcuts"
 import React, { useContext, useState } from "react"
 import { IFolder, IFolderItem } from "../helpers/types"
@@ -7,7 +7,7 @@ import { Action, DispatchContext, getAllTags, getSpaceFolders, IAppState, normal
 import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { genUniqId } from "../helpers/utils"
-import { IconTag } from "./Icons"
+import { IconGlobe, IconTag } from "./Icons"
 
 /**
  * Menu of a bookmark: edit title, URL and tags right in the menu, plus actions.
@@ -25,16 +25,22 @@ export function BookmarkMenu(props: {
   const [showFolders, setShowFolders] = useState(false)
   // element watch: the CSS selector field
   const watchSelector = getWatchSelector(props.item)
-  const [showSelector, setShowSelector] = useState(false)
+  // the selector field, opened by the button for the domain watch (true) or for this link (false)
+  const [selectorOpenedBy, setSelectorOpenedBy] = useState<boolean | undefined>(undefined)
   const [selector, setSelector] = useState(watchSelector ?? "")
   const [selectorError, setSelectorError] = useState("")
+  // domain watches: how the link is watched, the domain watch of its site, the domain a new one would have
+  const itemWatch = getItemWatch(props.item, props.folder, props.appState.watchDomains)
+  const siteWatch = findWatchDomain(props.item.url, props.appState.watchDomains)
+  const siteDomain = siteWatch?.domain ?? getUrlDomain(props.item.url) ?? ""
+  const [forDomain, setForDomain] = useState(false)
 
   const itemTags = props.item.tags ?? []
   const allTags = getAllTags(props.appState.folders).map(t => t.tag)
   const tagsToShow = Array.from(new Set([...itemTags, ...allTags]))
   const otherFolders = getSpaceFolders(props.appState).filter(f => f.id !== props.folder.id && !f.archived)
 
-  function update(newProps: { newTitle?: string, url?: string, tags?: string[], watch?: boolean, watchSelector?: string }) {
+  function update(newProps: { newTitle?: string, url?: string, tags?: string[], watch?: boolean, watchSelector?: string, watchDomainOff?: boolean }) {
     dispatch({
       type: Action.UpdateFolderItem,
       folderId: props.folder.id,
@@ -105,7 +111,8 @@ export function BookmarkMenu(props: {
   function setWatch(newSelector: string | undefined) {
     const count = splitSelectors(newSelector).length
     const apply = () => {
-      update({ watch: newSelector !== undefined, watchSelector: newSelector ?? "" })
+      // stopping a link of a watched domain leaves it out of the domain watch too
+      update({ watch: newSelector !== undefined, watchSelector: newSelector ?? "", ...(newSelector === undefined && siteWatch ? { watchDomainOff: true } : {}) })
       showMessage(newSelector === undefined ? "Stopped watching this page"
         : count > 1 ? `Watching ${count} elements on this page: a dot shows when the text of one changes`
           : newSelector ? `Watching "${newSelector}" on this page: a dot shows when its text changes`
@@ -122,42 +129,90 @@ export function BookmarkMenu(props: {
       : showMessage("Watching pages needs access to websites", dispatch))
   }
 
-  function onSaveSelector() {
-    const selectors = splitSelectors(selector)
-    if (selectors.length === 0) {
-      setSelectorError("Type a CSS selector, e.g. .post-count")
-      return
-    }
-    for (const line of selectors) {
-      const s = parseSelectorLine(line).selector
-      try {
-        if (s === "") {
-          throw new Error("empty")
-        }
-        document.createDocumentFragment().querySelector(s)
-      } catch (e) {
-        setSelectorError(selectors.length > 1 ? `"${s}" is not a valid CSS selector` : "This is not a valid CSS selector")
+  // the link follows the domain watch of its site again (no own selectors, not left out)
+  function followDomain() {
+    update({ watch: false, watchSelector: "", watchDomainOff: false })
+  }
+
+  function setDomainWatch(newSelector: string) {
+    props.onClose()
+    ensureWebsiteAccess().then(granted => {
+      if (!granted) {
+        showMessage("Watching pages needs access to websites", dispatch)
         return
       }
+      dispatch({ type: Action.SetWatchDomain, domain: siteDomain, selector: newSelector })
+      followDomain()
+      const links = countDomainLinks(props.appState.folders, siteDomain)
+      showMessage(`Watching ${links} ${links === 1 ? "link" : "links"} on ${siteDomain}: a dot shows when their elements change`, dispatch)
+    })
+  }
+
+  function onSaveSelector() {
+    const result = validateSelectors(selector)
+    if ("error" in result) {
+      setSelectorError(result.error)
+      return
     }
-    setWatch(selectors.join("\n"))
+    if (forDomain && siteDomain) {
+      setDomainWatch(result.selector)
+    } else {
+      setWatch(result.selector)
+    }
+  }
+
+  // opens the selector field: for the domain watch of the site, or for this link only
+  function openSelector(domain: boolean) {
+    if (selectorOpenedBy === domain) {
+      setSelectorOpenedBy(undefined)
+      return
+    }
+    setForDomain(domain)
+    setSelector((domain ? siteWatch?.selector : watchSelector) ?? "")
+    setSelectorError("")
+    setSelectorOpenedBy(domain)
   }
 
   function renderWatchButtons() {
     if (!canWatch(props.item)) {
       return null
     }
-    const elementButton = (label: string) => (
-      <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => setShowSelector(!showSelector)}>
-        {label} <span>{showSelector ? "↓" : "→"}</span>
+    const fieldButton = (label: string, domain: boolean) => <>
+      <button className="dropdown-menu__button dropdown-menu__button--with-arrow" onClick={() => openSelector(domain)}>
+        {label} <span>{selectorOpenedBy === domain ? "↓" : "→"}</span>
       </button>
-    )
+      {selectorOpenedBy === domain ? renderSelectorField() : null}
+    </>
+    // watched with the domain watch of its site
+    if (itemWatch?.domain) {
+      return <>
+        <div className="watch-domain-status" title="Every saved link on this domain is watched with these selectors (Settings → Watched domains)">
+          <div className="watch-domain-status__title"><IconGlobe size={14}/><span>Watched with <b>{itemWatch.domain}</b></span></div>
+          <div className="watch-domain-status__selectors">{itemWatch.selector}</div>
+        </div>
+        {fieldButton(`Edit ${itemWatch.domain} elements`, true)}
+        {fieldButton("Own elements for this link", false)}
+        <button className="dropdown-menu__button" onClick={() => {
+          update({ watch: false, watchSelector: "", watchDomainOff: true })
+          showMessage(`This link is no longer watched with ${itemWatch.domain}`, dispatch)
+          props.onClose()
+        }}>{props.folder.watch ? `Leave out of ${itemWatch.domain} watch` : "Don't watch this link"}</button>
+      </>
+    }
+    // its site has a domain watch, but the link has its own selectors or was left out
+    const backToDomain = siteWatch
+      ? <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => {
+        followDomain()
+        showMessage(`Watching this link with ${siteWatch.domain}`, dispatch)
+        props.onClose()
+      }}>Watch with {siteWatch.domain} {watchSelector ? "instead" : "again"}</button>
+      : null
     return <>
       {watchSelector
         ? <>
           <button className="dropdown-menu__button" onClick={() => setWatch(undefined)}>Stop watching</button>
-          {elementButton("Edit watched elements")}
-          {showSelector ? renderSelectorField() : null}
+          {fieldButton("Edit watched elements", false)}
+          {backToDomain}
           <button className="dropdown-menu__button dropdown-menu__button--secondary" onClick={() => setWatch("")}
                   title="Compare the main text of the whole page">Watch the whole page instead</button>
         </>
@@ -167,13 +222,14 @@ export function BookmarkMenu(props: {
             : props.folder.watch
               ? <button className="dropdown-menu__button dropdown-menu__button--secondary" disabled title="All the links of this folder are watched (folder menu)">Watched with its folder</button>
               : <button className="dropdown-menu__button" onClick={() => setWatch("")}>Watch for changes</button>}
-          {elementButton(props.item.watch || props.folder.watch ? "Watch elements instead" : "Watch elements")}
-          {showSelector ? renderSelectorField() : null}
+          {fieldButton(props.item.watch || props.folder.watch ? "Watch elements instead" : "Watch elements", false)}
+          {backToDomain}
         </>}
     </>
   }
 
   function renderSelectorField() {
+    const links = forDomain ? countDomainLinks(props.appState.folders, siteDomain) : 0
     return <div className="watch-selector" onMouseDown={e => e.stopPropagation()}>
       <div className="watch-selector__row">
         <textarea className="bookmark-form__input watch-selector__input"
@@ -195,8 +251,22 @@ export function BookmarkMenu(props: {
                   }}/>
         <button className="btn__setting primary watch-selector__save" onClick={onSaveSelector}>Watch</button>
       </div>
+      {siteDomain
+        ? <label className="watch-selector__domain">
+          <input type="checkbox" checked={forDomain} onChange={e => {
+            setForDomain(e.target.checked)
+            // the selectors the domain already has
+            if (e.target.checked && siteWatch && selector.trim() === "") {
+              setSelector(siteWatch.selector)
+            }
+          }}/>
+          <span>Watch all links on <b>{siteDomain}</b>{forDomain ? ` (${links} saved)` : ""}</span>
+        </label>
+        : null}
       <div className={"watch-selector__hint" + (selectorError ? " watch-selector__hint--error" : "")}>
-        {selectorError || "One selector per line: each is compared on its own, and the dot shows which changed. Start a line with count: to compare only how many elements match (e.g. count: .post). To find a selector, right-click the element on the page → Inspect. Ctrl+Enter to watch."}
+        {selectorError || (forDomain
+          ? `Every link on ${siteDomain} and its subdomains is watched with these selectors, including links you save later.`
+          : "One selector per line: each is compared on its own, and the dot shows which changed. Start a line with count: to compare only how many elements match (e.g. count: .post). To find a selector, right-click the element on the page → Inspect. Ctrl+Enter to watch.")}
       </div>
     </div>
   }
@@ -291,7 +361,7 @@ export function BookmarkMenu(props: {
     <button className="dropdown-menu__button" onClick={onToggleFavorite}>{isFavorite ? "Remove favorite" : "Save to favorite"}</button>
     {renderWatchButtons()}
     {
-      isItemWatched(props.item, props.folder)
+      itemWatch
         ? <button className="dropdown-menu__button" onClick={() => {
           checkPagesNow(dispatch, [props.item.url])
           props.onClose()
