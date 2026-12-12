@@ -1,5 +1,6 @@
 import React from "react"
-import { getWatchedUrls, IWatchedPage, splitSelectors, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
+import { IFolder } from "./types"
+import { canWatch, findWatchDomain, getWatchedUrls, getWatchSelector, IWatchedPage, parseSelectorLine, splitSelectors, WATCH_DOMAINS_KEY, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
 import { hasWebsiteAccess, WEBSITE_ACCESS } from "./edgeHandle"
 import { ActionDispatcher } from "../state"
 import { showMessage } from "./actions"
@@ -51,12 +52,14 @@ function shorten(text: string | undefined, max = 60): string {
 }
 
 /** tooltip of the watch indicator of a link (selector: an element watch, its selectors one per line) */
-export function describeWatchedPage(page: IWatchedPage | undefined, byFolder: boolean, selector?: string): string {
+export function describeWatchedPage(page: IWatchedPage | undefined, byFolder: boolean, selector?: string, domain?: string): string {
   const selectors = splitSelectors(selector)
   // with several selectors, each text is shown after its selector
   const label = (i: number) => selectors.length > 1 ? `${selectors[i]}: ` : ""
-  const watching = selectors.length > 1 ? `Watching ${selectors.length} elements`
-    : selector ? `Watching the element "${selector}"` : byFolder ? "Watched with its folder" : "Watching for changes"
+  const elements = selectors.length > 1 ? `${selectors.length} elements` : `the element "${selector}"`
+  const watching = domain ? `Watched with ${domain}: ${elements}`
+    : selectors.length > 1 ? `Watching ${elements}`
+      : selector ? `Watching ${elements}` : byFolder ? "Watched with its folder" : "Watching for changes"
   if (!page?.checkedAt || (page.selector || undefined) !== selector) {
     return `${watching} · not checked yet`
   }
@@ -67,7 +70,7 @@ export function describeWatchedPage(page: IWatchedPage | undefined, byFolder: bo
       const changes = selectors
         .map((_s, i) => page.seenValues?.[i] !== page.values?.[i] ? `${label(i)}"${shorten(page.seenValues?.[i])}" → "${shorten(page.values?.[i])}"` : "")
         .filter(Boolean)
-      return `Changed ${formatDate(page.changedAt)}: ${changes.join(" · ")}${times}. Open it to mark it as seen.`
+      return `Changed ${formatDate(page.changedAt)}: ${changes.join(" · ")}${times}${domain ? ` · watched with ${domain}` : ""}. Open it to mark it as seen.`
     }
     const share = page.percent !== undefined ? ` · about ${Math.max(1, page.percent)}% of the text` : ""
     return `Changed ${formatDate(page.changedAt)}${share}${times}. Open it to mark it as seen.`
@@ -77,6 +80,38 @@ export function describeWatchedPage(page: IWatchedPage | undefined, byFolder: bo
   }
   const now = selector && page.values ? ` · now ${selectors.map((_s, i) => `${label(i)}"${shorten(page.values?.[i])}"`).join(", ")}` : ""
   return `${watching}${now} · no changes since you last looked · checked ${formatDate(page.checkedAt)}`
+}
+
+/** checks the CSS selectors typed for an element watch (one per line): the selectors joined by new lines, or an error */
+export function validateSelectors(text: string): { selector: string } | { error: string } {
+  const selectors = splitSelectors(text)
+  if (selectors.length === 0) {
+    return { error: "Type a CSS selector, e.g. .post-count" }
+  }
+  for (const line of selectors) {
+    const s = parseSelectorLine(line).selector
+    try {
+      if (s === "") {
+        throw new Error("empty")
+      }
+      document.createDocumentFragment().querySelector(s)
+    } catch (e) {
+      return { error: selectors.length > 1 ? `"${s}" is not a valid CSS selector` : "This is not a valid CSS selector" }
+    }
+  }
+  return { selector: selectors.join("\n") }
+}
+
+/** how many saved links are watched with a domain watch */
+export function countDomainLinks(folders: IFolder[], domain: string): number {
+  const keys = new Set<string>()
+  folders.forEach(folder => !folder.archived && folder.items.forEach(item => {
+    // (not the links left out or with their own selectors)
+    if (!item.archived && canWatch(item) && !item.watchDomainOff && !getWatchSelector(item) && findWatchDomain(item.url, [{ domain, selector: "" }])) {
+      keys.add(watchKey(item.url))
+    }
+  }))
+  return keys.size
 }
 
 /** watching needs access to websites (to download the pages): asked for when the user starts watching */
@@ -100,10 +135,10 @@ export function checkPagesNow(dispatch: ActionDispatcher, urls?: string[]): Prom
       resolve()
       return
     }
-    chrome.storage.local.get([WATCH_STORAGE_KEY, "folders"], res => {
+    chrome.storage.local.get([WATCH_STORAGE_KEY, "folders", WATCH_DOMAINS_KEY], res => {
       const state: WatchState = res[WATCH_STORAGE_KEY] || {}
       // only pages that are watched now (the same count as the "Check now" button)
-      const checked = keys ?? Array.from(getWatchedUrls(res.folders || []).keys())
+      const checked = keys ?? Array.from(getWatchedUrls(res.folders || [], res[WATCH_DOMAINS_KEY] || []).keys())
       const changed = checked.filter(key => state[key]?.changedAt).length
       showMessage(changed === 0 ? "Check finished: no changes"
         : `Check finished: ${changed} ${changed === 1 ? "page has" : "pages have"} changed`, dispatch)

@@ -5,14 +5,16 @@ import { ColorTheme } from "../helpers/types"
 import { applyTheme } from "../helpers/utils"
 import { showMessageWithUndo } from "../helpers/actions"
 import { TagsList } from "./TagsManager"
+import { WatchDomains } from "./WatchDomains"
 import { ShortcutsList } from "./ShortcutsModal"
 import { EDGE_HANDLE_STORAGE_KEY, hasWebsiteAccess, isEdgeHandleEnabled, WEBSITE_ACCESS } from "../helpers/edgeHandle"
 
-type Section = "general" | "tags" | "shortcuts" | "import" | "export"
+type Section = "general" | "tags" | "domains" | "shortcuts" | "import" | "export"
 
 const SECTIONS: [Section, string][] = [
   ["general", "General"],
   ["tags", "Tags management"],
+  ["domains", "Watched domains"],
   ["shortcuts", "Keyboard shortcuts"],
   ["import", "Import"],
   ["export", "Export"]
@@ -187,6 +189,8 @@ export function SettingsWindow(props: {
           <TagsList appState={props.appState}/>
         </> : null}
 
+        {section === "domains" ? <WatchDomains appState={props.appState}/> : null}
+
         {section === "shortcuts" ? <>
           <h1>Keyboard shortcuts</h1>
           <p className="settings-window__lead">Learn the shortcuts that make organizing and opening tabs faster.</p>
@@ -214,7 +218,7 @@ export function SettingsWindow(props: {
           <p className="settings-window__lead">Create a portable browser-bookmark file or a complete Tabme backup.</p>
           <div className="settings-card">
             <SettingRow title="Tabme Backup (JSON)"
-                        description="A complete copy, including spaces, folder colors, groups, tags and sticky notes. Use this for a full backup.">
+                        description="A complete copy, including spaces, folder colors, groups, tags, sticky notes and watched domains. Use this for a full backup.">
               <button className="btn__setting primary" onClick={() => props.onExport("json")}>Download backup</button>
             </SettingRow>
           </div>
