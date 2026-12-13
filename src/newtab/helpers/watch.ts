@@ -163,3 +163,28 @@ export function parseSelectorLine(line: string): { selector: string, count: bool
 export function joinElementTexts(texts: string[]): string {
   return texts.map(t => t.replace(/\s+/g, " ").trim()).filter(Boolean).join(" · ")
 }
+
+/** what one selector line matches in a parsed page */
+export interface ISelectorMatch {
+  line: string
+  selector: string
+  count: boolean // a count: line (compares only how many elements match)
+  matches: number
+  text: string // the text compared: the joined texts of the elements, or the number of matches for a count: line
+  error?: string // not a valid selector
+}
+
+/** the elements each selector line matches in a parsed page (as checks compare them; the document's scripts and styles are removed) */
+export function matchSelectors(doc: Document, lines: string[]): ISelectorMatch[] {
+  doc.querySelectorAll("script, style, template, noscript").forEach(n => n.remove())
+  return lines.map(line => {
+    const { selector, count } = parseSelectorLine(line)
+    let elements: Element[]
+    try {
+      elements = Array.from(doc.querySelectorAll(selector))
+    } catch (e) {
+      return { line, selector, count, matches: 0, text: "", error: `"${selector}" is not a valid selector` }
+    }
+    return { line, selector, count, matches: elements.length, text: count ? String(elements.length) : joinElementTexts(elements.map(el => el.textContent || "")) }
+  })
+}
