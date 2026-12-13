@@ -5052,6 +5052,84 @@ body.section-resizing * {
     color: #d93025;
 }
 
+.watch-selector__domain {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.watch-selector__domain input {
+    margin: 0;
+}
+
+/* link menu: the link is watched with the domain watch of its site */
+.watch-domain-status {
+    padding: 6px 10px 4px;
+    color: var(--muted-text-color);
+    font-size: 13px;
+    line-height: 18px;
+}
+
+.watch-domain-status__title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.watch-domain-status__selectors {
+    margin-left: 18px;
+    margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Settings → Watched domains */
+.watch-domains__selectors {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.watch-domains__count {
+    font-weight: 400;
+    color: var(--muted-text-color);
+}
+
+.watch-domains__form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.watch-domains__form .bookmark-form__input {
+    max-width: 360px;
+}
+
+.watch-domains__form textarea.bookmark-form__input {
+    height: auto;
+    padding: 6px 8px;
+    line-height: 18px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+}
+
+.settings-row.watch-domains__row {
+    align-items: flex-start;
+}
+
+.watch-domains__buttons {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
 /* folders outside of sections, next to the small section before them (dropped on its right) */
 .grid.grid--sections .grid-plain-row--beside {
     flex-basis: auto;

@@ -7,7 +7,7 @@
 //    offscreen document (src/offscreen), as the service worker can't parse HTML
 
 import { changedPercent, fingerprintHtml, fingerprintText, PageFingerprint } from "./newtab/helpers/fingerprint"
-import { getWatchedPages, IWatchConfig, IWatchedPage, splitSelectors, WATCH_CHECK_MINUTES, WATCH_STORAGE_KEY, WATCH_VALUE_MAX_LENGTH, watchKey, WatchState } from "./newtab/helpers/watch"
+import { getWatchedPages, IWatchConfig, IWatchedPage, splitSelectors, WATCH_CHECK_MINUTES, WATCH_DOMAINS_KEY, WATCH_STORAGE_KEY, WATCH_VALUE_MAX_LENGTH, watchKey, WatchState } from "./newtab/helpers/watch"
 import { hasWebsiteAccess } from "./newtab/helpers/edgeHandle"
 import { IFolder } from "./newtab/helpers/types"
 
@@ -41,7 +41,8 @@ function getState(): Promise<WatchState> {
 }
 
 function getWatched(): Promise<Map<string, IWatchConfig>> {
-  return new Promise(resolve => chrome.storage.local.get("folders", res => resolve(getWatchedPages((res.folders || []) as IFolder[]))))
+  return new Promise(resolve => chrome.storage.local.get(["folders", WATCH_DOMAINS_KEY], res =>
+    resolve(getWatchedPages((res.folders || []) as IFolder[], res[WATCH_DOMAINS_KEY] || []))))
 }
 
 // the offscreen document that parses pages for element watches
@@ -244,7 +245,7 @@ export function initWatcher() {
   refreshWatched()
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes.folders) {
+    if (area === "local" && (changes.folders || changes[WATCH_DOMAINS_KEY])) {
       clearTimeout(refreshTimer as any)
       refreshTimer = setTimeout(refreshWatched, 1500)
     }

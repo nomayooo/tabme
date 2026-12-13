@@ -29,7 +29,7 @@ import {
 import { TagsManager } from "./TagsManager"
 import { createStickyNote, StickyNotes } from "./StickyNotes"
 import {
-  downloadFile, exportAsCSV, exportAsHTML, exportAsJSON, exportAsTXT, getExportFileName, ImportedFolder, isBackupData,
+  downloadFile, exportAsCSV, exportAsHTML, exportAsJSON, exportAsTXT, getBackupWatchDomains, getExportFileName, ImportedFolder, isBackupData,
   parseCSVBookmarks, parseHTMLBookmarks, parseTXTBookmarks, readFileAsText
 } from "../helpers/importExport"
 import { IFolder } from "../helpers/types"
@@ -48,7 +48,7 @@ export function Bookmarks(props: {
   // "Check now" in the top bar: checks all watched pages for changes (shown when some links are watched)
   const watchState = useWatchState()
   const [checking, setChecking] = useState(false)
-  const watchedKeys = Array.from(getWatchedUrls(props.appState.folders).keys())
+  const watchedKeys = Array.from(getWatchedUrls(props.appState.folders, props.appState.watchDomains).keys())
   const changedCount = watchedKeys.filter(key => watchState[key]?.changedAt).length
   const lastCheck = getLastCheck(watchState, watchedKeys)
   const [boardMenu, setBoardMenu] = useState<{ x: number, y: number, noteX: number, noteY: number } | undefined>(undefined)
@@ -252,10 +252,10 @@ export function Bookmarks(props: {
   // ---- export ----
 
   function onExport(format: "json" | "html" | "csv" | "txt") {
-    const { spaces, folders, notes } = props.appState
+    const { spaces, folders, notes, watchDomains } = props.appState
     switch (format) {
       case "json":
-        downloadFile(exportAsJSON(spaces, folders, notes), getExportFileName("json"), "application/json")
+        downloadFile(exportAsJSON(spaces, folders, notes, watchDomains ?? []), getExportFileName("json"), "application/json")
         break
       case "html":
         downloadFile(exportAsHTML(spaces, folders), getExportFileName("html"), "text/html")
@@ -318,7 +318,7 @@ export function Bookmarks(props: {
       return
     }
     if (isBackupData(data) && Array.isArray(data.spaces) && data.spaces.length > 0) {
-      dispatch({ type: Action.ImportBackup, folders, spaces: data.spaces, notes: data.notes ?? [] })
+      dispatch({ type: Action.ImportBackup, folders, spaces: data.spaces, notes: data.notes ?? [], watchDomains: getBackupWatchDomains(data) })
     } else {
       // old backup: put all folders into the current space
       dispatch({

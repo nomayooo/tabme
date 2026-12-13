@@ -20,7 +20,7 @@ export function Folder(props: {
   const hostPage = useHostPage() // the web page under the inline Tabme
   // links watched for changes (see helpers/watch.ts)
   const watchState = useWatchState()
-  const watchedUrls = props.folder.items.filter(i => isItemWatched(i, props.folder)).map(i => i.url)
+  const watchedUrls = props.folder.items.filter(i => isItemWatched(i, props.folder, props.appState.watchDomains)).map(i => i.url)
   const changedCount = watchedUrls.filter(url => getWatchedPage(watchState, url)?.changedAt).length
   const [showMenu, setShowMenu] = useState<boolean>(false)
   // the menu opened by a right click is at the pointer, the one of the "⋯" button under the title

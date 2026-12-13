@@ -1,4 +1,5 @@
 import { IFolder, IFolderItem, ISpace, IStickyNote } from "./types"
+import { IWatchDomain, normalizeDomain } from "./watch"
 import { createNewFolderItem, createNewSection, getFavIconUrl } from "./utils"
 
 export type BackupData = {
@@ -7,6 +8,7 @@ export type BackupData = {
   spaces: ISpace[]
   folders: IFolder[]
   notes: IStickyNote[]
+  watchDomains?: IWatchDomain[]
 }
 
 export type ImportedFolder = { title: string, items: IFolderItem[] }
@@ -32,8 +34,8 @@ export function getExportFileName(ext: string): string {
   return `tabme_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.${ext}`
 }
 
-export function exportAsJSON(spaces: ISpace[], folders: IFolder[], notes: IStickyNote[]): string {
-  const data: BackupData = { app: "tabme", version: 2, spaces, folders, notes }
+export function exportAsJSON(spaces: ISpace[], folders: IFolder[], notes: IStickyNote[], watchDomains: IWatchDomain[]): string {
+  const data: BackupData = { app: "tabme", version: 2, spaces, folders, notes, watchDomains }
   return JSON.stringify(data, null, 2)
 }
 
@@ -137,6 +139,21 @@ export function exportAsTXT(spaces: ISpace[], folders: IFolder[]): string {
 
 /////////////////////////////////////////////////////////
 // IMPORT
+
+/** the domain watches of a backup (undefined when it has none: the current ones are kept) */
+export function getBackupWatchDomains(data: BackupData): IWatchDomain[] | undefined {
+  if (!Array.isArray(data.watchDomains)) {
+    return undefined
+  }
+  const result: IWatchDomain[] = []
+  data.watchDomains.forEach((d: any) => {
+    const domain = typeof d?.domain === "string" ? normalizeDomain(d.domain) : undefined
+    if (domain && typeof d.selector === "string" && d.selector.trim() && !result.some(r => r.domain === domain)) {
+      result.push({ domain, selector: d.selector })
+    }
+  })
+  return result
+}
 
 export function isBackupData(data: any): data is BackupData {
   return data && typeof data === "object" && !Array.isArray(data) && Array.isArray(data.folders)

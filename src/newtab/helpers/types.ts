@@ -55,6 +55,7 @@ export interface IFolderItem {
   collapsed?: boolean // only for sections (groups)
   watch?: boolean // the page is watched for changes (see helpers/watch.ts)
   watchSelector?: string // with watch: CSS selectors, one per line; only the text of the matching elements is compared
+  watchDomainOff?: boolean // left out of the domain watch of its site (see helpers/watch.ts)
 }
 
 // site saved to Favorites (shown in the side panel)

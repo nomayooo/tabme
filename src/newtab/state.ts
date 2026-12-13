@@ -1,6 +1,7 @@
 import { isInlineApp } from "./helpers/inlineApp"
 import { ColorTheme, IFavorite, IFolder, IFolderItem, IGridPosition, ISection, ISpace, IStickyNote } from "./helpers/types"
 import { TabGroupInfo } from "./helpers/tabs"
+import { IWatchDomain } from "./helpers/watch"
 import { applyTheme, filterItemsBySearch, findFolderByItemId, genUniqId, getRandomHEXColor, throttle } from "./helpers/utils"
 import HistoryItem = chrome.history.HistoryItem
 import Tab = chrome.tabs.Tab
@@ -84,6 +85,7 @@ export type IAppState = {
   // until it's opened again with its button (like the store version)
   panelHiddenByNative: boolean
   colorTheme?: ColorTheme; // stored
+  watchDomains: IWatchDomain[]; // stored: domain watches (helpers/watch.ts)
   sidebarHovered: boolean; // for hover effects
   sidebarItemDragging: boolean // this flag is not used. But decided to not delete it in case need it in the future
   devMode: boolean
@@ -100,6 +102,7 @@ let initState: IAppState = {
   folders: [],
   spaces: [],
   currentSpaceId: 0,
+  watchDomains: [],
   notes: [],
   tagFilter: undefined,
   showTagsManager: false,
@@ -188,6 +191,8 @@ export enum Action {
   UpdateFolderColumnMode = "update-folder-column-mode",
   UpdateFolderColor = "update-folder-color",
   UpdateFolderWatch = "update-folder-watch",
+  SetWatchDomain = "set-watch-domain",
+  RemoveWatchDomain = "remove-watch-domain",
   UpdateFolderItem = "update-folder-item",
   DeleteFolderItem = "delete-folder-item",
   AddBookmarkToFolder = "add-bookmark-to-folder",
@@ -265,6 +270,9 @@ export type FoldersAction =
   | { type: Action.UpdateFolderTitle; folderId: number; title: string }
   | { type: Action.UpdateFolderColor; folderId: number; color: string }
   | { type: Action.UpdateFolderWatch; folderId: number; watch: boolean }
+  // adds or changes a domain watch (oldDomain: the domain it had, when it was renamed)
+  | { type: Action.SetWatchDomain; domain: string; selector: string; oldDomain?: string }
+  | { type: Action.RemoveWatchDomain; domain: string }
   | {
   type: Action.UpdateFolderColumnMode;
   folderId: number;
@@ -280,6 +288,7 @@ export type FoldersAction =
   collapsed?: boolean
   watch?: boolean
   watchSelector?: string // "" for none
+  watchDomainOff?: boolean
 }
   | { type: Action.DeleteFolderItem; itemId: number }
   | {
@@ -307,7 +316,7 @@ export type FoldersAction =
   | { type: Action.CreateNote; note: IStickyNote }
   | { type: Action.UpdateNote; noteId: number; props: Partial<IStickyNote> }
   | { type: Action.DeleteNote; noteId: number }
-  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[] }
+  | { type: Action.ImportBackup; folders: IFolder[]; spaces?: ISpace[]; notes?: IStickyNote[]; watchDomains?: IWatchDomain[] }
   | { type: Action.DeleteAllData }
   | { type: Action.MoveItems; itemIds: number[]; folderId: number; insertBeforeItemId?: number }
   | { type: Action.AddItemsToFolder; items: IFolderItem[]; folderId: number; insertBeforeItemId?: number }
@@ -449,6 +458,7 @@ const savingStateDefaultValues = {
   "panelPosition": "right" as "left" | "right",
   "sidebarCollapsed": false,
   "colorTheme": 'system',
+  "watchDomains": [] as IWatchDomain[],
   "stat": undefined
 }
 type SavingStateKeys = keyof typeof savingStateDefaultValues
@@ -710,6 +720,15 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
     }
 
+    case Action.SetWatchDomain: {
+      const others = (state.watchDomains ?? []).filter(d => d.domain !== action.domain && d.domain !== action.oldDomain)
+      return { ...state, watchDomains: [...others, { domain: action.domain, selector: action.selector }].sort((a, b) => a.domain.localeCompare(b.domain)) }
+    }
+
+    case Action.RemoveWatchDomain: {
+      return { ...state, watchDomains: (state.watchDomains ?? []).filter(d => d.domain !== action.domain) }
+    }
+
     case Action.UpdateFolderWatch: {
       return {
         ...state,
@@ -750,6 +769,9 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
       }
       if (typeof action.watchSelector !== "undefined") {
         newProps.watchSelector = action.watchSelector || undefined
+      }
+      if (typeof action.watchDomainOff !== "undefined") {
+        newProps.watchDomainOff = action.watchDomainOff || undefined
       }
       return {
         ...state,
@@ -980,6 +1002,7 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         currentSpaceId: spaces.some(s => s.id === state.currentSpaceId) ? state.currentSpaceId : spaces[0].id,
         folders: assignFoldersToSpaces(action.folders, spaces),
         notes: action.notes ?? state.notes,
+        watchDomains: action.watchDomains ?? state.watchDomains,
         tagFilter: undefined
       }
     }
@@ -993,6 +1016,7 @@ function stateReducer0(state: IAppState, action: FoldersAction): IAppState {
         folders: [],
         notes: [],
         favorites: [],
+        watchDomains: [],
         tagFilter: undefined
       }
     }
