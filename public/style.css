@@ -5248,3 +5248,31 @@ body.section-resizing * {
     overflow: hidden;
     margin-top: 1px;
 }
+
+/* a window too narrow for the sections of a line: their folder columns go under each other (helpers/fitSections.ts) */
+.grid.grid--sections .grid-section:not(.grid-section--full) .grid-row.grid-row--stacked,
+.grid.grid--sections .grid-row.grid-row--stacked {
+    flex-wrap: wrap;
+}
+
+/* each column has the gutter's room on its left, so all the lines start at the same place (no drop zones for new columns) */
+.grid.grid--sections .grid-row--stacked {
+    align-content: flex-start;
+    row-gap: 0;
+    padding-bottom: 24px;
+}
+
+.grid.grid--sections .grid-row--stacked > .grid-gutter {
+    display: none;
+}
+
+.grid.grid--sections .grid-row--stacked > .grid-column {
+    margin-left: 8px;
+    padding-bottom: 0;
+}
+
+.grid-line-break {
+    flex-basis: 100%;
+    height: 0;
+    margin-top: -16px; /* no second gap between the lines */
+}
