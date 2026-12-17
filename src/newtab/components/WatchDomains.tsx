@@ -1,7 +1,8 @@
 import React, { useContext, useState } from "react"
 import { Action, DispatchContext, IAppState } from "../state"
 import { IWatchDomain, normalizeDomain } from "../helpers/watch"
-import { countDomainLinks, ensureWebsiteAccess, validateSelectors } from "../helpers/watchUi"
+import { countDomainLinks, ensureWebsiteAccess, findDomainLink, validateSelectors } from "../helpers/watchUi"
+import { SelectorPreview } from "./SelectorPreview"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 
 /**
@@ -64,6 +65,8 @@ function DomainForm(props: { appState: IAppState, initial?: IWatchDomain, onDone
   const [domain, setDomain] = useState(props.initial?.domain ?? "")
   const [selector, setSelector] = useState(props.initial?.selector ?? "")
   const [error, setError] = useState("")
+  // the selectors are previewed on a saved link of the domain
+  const previewUrl = (d => d ? findDomainLink(props.appState.folders, d) : undefined)(normalizeDomain(domain))
 
   function onSave() {
     const name = normalizeDomain(domain)
@@ -117,6 +120,7 @@ function DomainForm(props: { appState: IAppState, initial?: IWatchDomain, onDone
       <div className={"watch-selector__hint" + (error ? " watch-selector__hint--error" : "")}>
         {error || "One selector per line; start a line with count: to compare only how many elements match. Ctrl+Enter to save."}
       </div>
+      {previewUrl ? <SelectorPreview url={previewUrl} selector={selector}/> : null}
     </div>
     <div className="watch-domains__buttons">
       <button className="btn__setting" onClick={props.onDone}>Cancel</button>

@@ -229,7 +229,9 @@ export function runGridFolderDrag(
     const columns = Array.from(document.querySelectorAll(".grid-column")) as HTMLElement[]
     for (const column of columns) {
       const r = column.getBoundingClientRect()
-      const rowRect = (column.closest(".grid-row") as HTMLElement).getBoundingClientRect()
+      const rowEl = column.closest(".grid-row") as HTMLElement
+      // (columns under each other, in a narrow window: only the column itself)
+      const rowRect = rowEl.classList.contains("grid-row--stacked") ? r : rowEl.getBoundingClientRect()
       if (x < r.left || x > r.right || y < rowRect.top || y > rowRect.bottom) {
         continue
       }

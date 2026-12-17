@@ -8,6 +8,7 @@ import { DropdownMenu } from "./DropdownMenu"
 import { showMessage, showMessageWithUndo } from "../helpers/actions"
 import { genUniqId } from "../helpers/utils"
 import { IconGlobe, IconTag } from "./Icons"
+import { SelectorPreview } from "./SelectorPreview"
 
 /**
  * Menu of a bookmark: edit title, URL and tags right in the menu, plus actions.
@@ -268,6 +269,7 @@ export function BookmarkMenu(props: {
           ? `Every link on ${siteDomain} and its subdomains is watched with these selectors, including links you save later.`
           : "One selector per line: each is compared on its own, and the dot shows which changed. Start a line with count: to compare only how many elements match (e.g. count: .post). To find a selector, right-click the element on the page → Inspect. Ctrl+Enter to watch.")}
       </div>
+      <SelectorPreview url={props.item.url} selector={selector}/>
     </div>
   }
 

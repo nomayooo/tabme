@@ -9,6 +9,7 @@ import {
   isFilteringActive, MAX_COLUMN_SPAN, MIN_COLUMN_SPAN, retrySaving,
   isLocalPanelHidden
 } from "../state"
+import { fitSections, IFit, IFitBlock, IFitRow } from "../helpers/fitSections"
 import { runGridFolderDrag } from "../helpers/gridDragAndDrop"
 import { bindDADItemEffect } from "../helpers/dragAndDropItem"
 import { createFolder, getCanDragChecker, getFolderForSpaceDrop, getSpaceIdOfDropZone, showMessage, showMessageWithUndo } from "../helpers/actions"
@@ -554,14 +555,14 @@ export function Bookmarks(props: {
   }
 
   // minColumns: a section with a width shows its empty columns too (they are drop targets)
-  function renderRow(row: number, boxCol: number | undefined, box: React.ReactNode, minColumns = 1) {
+  function renderRow(row: number, boxCol: number | undefined, box: React.ReactNode, minColumns = 1, stacked = false) {
     const cols = rowsMap.get(row)
     const colIds = cols ? Array.from(cols.keys()).sort((a, b) => a - b) : []
     const extraCol = row === unplacedRow && unplaced.length > 0 ? (colIds[colIds.length - 1] ?? -1) + 1 : undefined
     const count = Math.max(minColumns, colIds.length + (extraCol !== undefined ? 1 : 0))
     const emptyCols = Array.from({ length: Math.max(0, count - colIds.length - (extraCol !== undefined ? 1 : 0)) },
       (_v, i) => colIds.length + (extraCol !== undefined ? 1 : 0) + i)
-    return <div className="grid-row" key={row} data-row={row}>
+    return <div className={"grid-row" + (stacked ? " grid-row--stacked" : "")} key={row} data-row={row}>
       <div className="grid-gutter" data-row={row} data-col={0}/>
       {colIds.map(col => renderColumn(row, col, cols!.get(col)!, col === boxCol ? box : undefined))}
       {extraCol !== undefined ? renderColumn(row, extraCol, unplaced) : null}
@@ -569,64 +570,119 @@ export function Bookmarks(props: {
     </div>
   }
 
+  // the widths of the columns of a row next to or in a small section, as renderRow shows them
+  function getFitRow(row: number, padding: number, minColumns: number, boxCol = -1): IFitRow {
+    const colIds = Array.from(rowsMap.get(row)?.keys() ?? []).sort((a, b) => a - b)
+    if (row === unplacedRow && unplaced.length > 0) {
+      colIds.push((colIds[colIds.length - 1] ?? -1) + 1)
+    }
+    const used = Math.max(1, colIds.length, boxCol + 1)
+    for (let col = colIds.length; col < Math.max(minColumns, used); col++) {
+      colIds.push(col)
+    }
+    return { padding, used, widths: colIds.map(col => COLUMN_BASE_WIDTH + getColumnSpan(space, row, col) * COLUMN_SPAN_STEP + GUTTER_WIDTH) }
+  }
+
+  // in a window narrower than the screen: sections with fewer columns next to each other, by row
+  function getSectionFits(count: number, filtering: boolean): Map<number, IFit> {
+    const blockRows: number[] = []
+    const blocks: IFitBlock[] = []
+    for (let row = 0; row < count; row++) {
+      const section = sections![row]
+      const isEmpty = !rowsMap.has(row) && !(row === unplacedRow && unplaced.length > 0)
+      if (isUnder(row) || (isEmpty && (filtering || (!section && row !== creatingFolderRowShown)))) {
+        continue // not shown, or with its section
+      }
+      blockRows.push(row)
+      if (section ? section.columns === undefined : !isBeside(row)) {
+        blocks.push({ rows: [], wholeLine: true })
+      } else if (!section) {
+        blocks.push({ rows: [getFitRow(row, BESIDE_PADDING, 1)] })
+      } else {
+        const usedCols = rowsMap.get(row)?.size ?? 0
+        const boxInEmptyCol = (row === creatingFolderRowShown || isEmpty) && usedCols < section.columns!
+        const fitRows = [getFitRow(row, SECTION_PADDING, filtering ? 1 : section.columns!, boxInEmptyCol ? usedCols : -1)]
+        if (isUnder(row + 1) && rowsMap.has(row + 1)) {
+          fitRows.push(getFitRow(row + 1, UNDER_PADDING, 1))
+        }
+        blocks.push({ rows: fitRows })
+      }
+    }
+    // in a full-size window the board is wider by as much as the window
+    const fullWidth = boardWidth + Math.max(0, window.screen.availWidth - window.innerWidth)
+    const fits = fitSections(blocks, boardWidth - BOARD_PADDING, fullWidth - BOARD_PADDING)
+    return new Map(blockRows.map((row, i) => [row, fits[i]] as [number, IFit]))
+  }
+
   function renderSections() {
     const filtering = isFilteringActive(props.appState)
     // the row after everything is shown only when it has the "New folder" box or folders without a place
     const count = Math.max(rowsCount, (unplaced.length > 0 || creatingFolderRowShown === rowsCount) && !filtering ? rowsCount + 1 : 0)
-    return Array.from({ length: count }, (_v, row) => {
-      const section = sections![row]
-      const isEmpty = !rowsMap.has(row) && !(row === unplacedRow && unplaced.length > 0)
-      if (filtering && isEmpty) {
-        return null // while searching, sections without results are hidden
+    const fits = getSectionFits(count, filtering)
+    const renderLine = (row: number) => {
+      const el = renderBlock(row, filtering, fits.get(row) ?? {})
+      return el && fits.get(row)?.lineBreak
+        ? <React.Fragment key={`line-${row}`}><div className="grid-line-break"/>{el}</React.Fragment>
+        : el
+    }
+    return Array.from({ length: count }, (_v, row) => renderLine(row))
+  }
+
+  function renderBlock(row: number, filtering: boolean, fit: IFit) {
+    const stacked = fit.columns !== undefined
+    const section = sections![row]
+    const isEmpty = !rowsMap.has(row) && !(row === unplacedRow && unplaced.length > 0)
+    if (filtering && isEmpty) {
+      return null // while searching, sections without results are hidden
+    }
+    if (!section) {
+      // folders outside of sections
+      if (isUnder(row) || (isEmpty && row !== creatingFolderRowShown)) {
+        return null // (folders under a section are shown with it)
       }
-      if (!section) {
-        // folders outside of sections
-        if (isUnder(row) || (isEmpty && row !== creatingFolderRowShown)) {
-          return null // (folders under a section are shown with it)
-        }
-        const showBox = row === creatingFolderRowShown
-        // folders next to the (small) section before them, outside of it
-        return <div className={"grid-plain-row" + (isBeside(row) ? " grid-plain-row--beside" : "")} key={`row-${row}`} data-row={row}>
-          {renderRow(row, showBox ? getShortestColumn(row) : undefined, showBox ? newFolderBox(row) : null)}
-        </div>
-      }
-      const showBox = row === creatingFolderRowShown || isEmpty
-      // the box is in the first empty column of a section with a width, otherwise in its shortest column
-      const usedCols = rowsMap.get(row)?.size ?? 0
-      const boxCol = section.columns !== undefined && usedCols < section.columns ? usedCols : getShortestColumn(row)
-      const sectionEl = <div className={"grid-section" + (section.columns === undefined ? " grid-section--full" : "")}
-                  key={section.id}
-                  data-section-id={section.id}
-                  data-row={row}
-                  style={{ background: getSectionBackground(section.color), minHeight: section.minHeight, ...getSectionColorVar(section.color) }}
-                  onContextMenu={e => onSectionContextMenu(e, row)}>
-        <SectionHeader section={section}
-                       spaceId={space!.id}
-                       row={row}
-                       rowsCount={rowsCount}
-                       inEdit={props.appState.itemInEdit === section.id}
-                       draggable={!filtering}
-                       contextMenuAt={sectionMenu?.row === row ? sectionMenu : undefined}
-                       onCloseContextMenu={() => {
-                         // only this menu: a right click elsewhere already opened a new one
-                         const closing = sectionMenu
-                         setSectionMenu(current => current === closing ? undefined : current)
-                       }}
-                       onAddFolder={() => onStartCreatingFolder(row)}/>
-        {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : section.columns ?? 1)}
-        {filtering ? null : <SectionResizeHandle section={section} spaceId={space!.id} row={row}/>}
+      const showBox = row === creatingFolderRowShown
+      // folders next to the (small) section before them, outside of it
+      return <div className={"grid-plain-row" + (isBeside(row) ? " grid-plain-row--beside" : "")} key={`row-${row}`} data-row={row} style={{ width: fit.width }}>
+        {renderRow(row, showBox ? getShortestColumn(row) : undefined, showBox ? newFolderBox(row) : null, 1, stacked)}
       </div>
-      // folders right under a small section: in its column, under it (the columns of the board don't line up)
-      if (isUnder(row + 1) && !(filtering && !rowsMap.has(row + 1))) {
-        return <div className="grid-section-stack" key={`stack-${section.id}`} data-row={row}>
-          {sectionEl}
-          <div className="grid-plain-row grid-plain-row--under" data-row={row + 1}>
-            {renderRow(row + 1, undefined, null)}
-          </div>
+    }
+    const showBox = row === creatingFolderRowShown || isEmpty
+    // the box is in the first empty column of a section with a width, otherwise in its shortest column
+    const usedCols = rowsMap.get(row)?.size ?? 0
+    const boxCol = section.columns !== undefined && usedCols < section.columns ? usedCols : getShortestColumn(row)
+    const sectionEl = <div className={"grid-section" + (section.columns === undefined ? " grid-section--full" : "")}
+                key={section.id}
+                data-section-id={section.id}
+                data-row={row}
+                style={{ background: getSectionBackground(section.color), minHeight: section.minHeight, width: fit.width, ...getSectionColorVar(section.color) }}
+                onContextMenu={e => onSectionContextMenu(e, row)}>
+      <SectionHeader section={section}
+                     spaceId={space!.id}
+                     row={row}
+                     rowsCount={rowsCount}
+                     inEdit={props.appState.itemInEdit === section.id}
+                     draggable={!filtering}
+                     contextMenuAt={sectionMenu?.row === row ? sectionMenu : undefined}
+                     onCloseContextMenu={() => {
+                       // only this menu: a right click elsewhere already opened a new one
+                       const closing = sectionMenu
+                       setSectionMenu(current => current === closing ? undefined : current)
+                     }}
+                     onAddFolder={() => onStartCreatingFolder(row)}/>
+      {renderRow(row, showBox ? boxCol : undefined, showBox ? newFolderBox(row) : null, filtering ? 1 : fit.columns ?? section.columns ?? 1, stacked)}
+      {/* (with fewer columns than its own, resizing would save the narrow width) */}
+      {filtering || stacked ? null : <SectionResizeHandle section={section} spaceId={space!.id} row={row}/>}
+    </div>
+    // folders right under a small section: in its column, under it (the columns of the board don't line up)
+    if (isUnder(row + 1) && !(filtering && !rowsMap.has(row + 1))) {
+      return <div className="grid-section-stack" key={`stack-${section.id}`} data-row={row} style={{ width: fit.width }}>
+        {sectionEl}
+        <div className="grid-plain-row grid-plain-row--under" data-row={row + 1}>
+          {renderRow(row + 1, undefined, null, 1, stacked)}
         </div>
-      }
-      return sectionEl
-    })
+      </div>
+    }
+    return sectionEl
   }
 
   function renderColumn(row: number, col: number, list: IFolder[], extra?: React.ReactNode) {
@@ -809,6 +865,12 @@ export function Bookmarks(props: {
 const PANEL_WIDTH = 360 // the Open tabs panel
 const COLUMN_BASE_WIDTH = 252
 const COLUMN_SPAN_STEP = 60 // width of a column is COLUMN_BASE_WIDTH + span * COLUMN_SPAN_STEP
+// for fitting sections into a narrow window, as in style.css: paddings, borders, the negative margin of rows and the first gutter
+const GUTTER_WIDTH = 8
+const BOARD_PADDING = 32 + 12
+const SECTION_PADDING = 10 - 40 + GUTTER_WIDTH
+const BESIDE_PADDING = -40 + GUTTER_WIDTH
+const UNDER_PADDING = -56 + GUTTER_WIDTH
 
 /**
  * Handle at the right edge of a Grid column that changes its width (mouse or arrow keys).

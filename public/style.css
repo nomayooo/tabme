@@ -5011,7 +5011,7 @@ body.section-resizing * {
 
 /* element watch: the CSS selector field in the bookmark menu */
 .watch-selector {
-    padding: 2px 8px 8px 10px;
+    padding: 8px 8px 8px 10px;
 }
 
 .watch-selector__row {
@@ -5171,4 +5171,108 @@ body.section-resizing * {
 
 .grid.grid--sections .grid-plain-row--under > .grid-row {
     margin-left: -56px;
+}
+
+/* link menu, Watched domains: what the typed selectors match on the page */
+.selector-preview {
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.selector-preview__status {
+    color: var(--muted-text-color);
+}
+
+.selector-preview__status--error,
+.selector-preview__row--bad .selector-preview__text,
+.selector-preview__row--bad .selector-preview__badge {
+    color: #d93025;
+}
+
+.selector-preview__link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--accent-color, #1a73e8);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.selector-preview__selector {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--muted-text-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.selector-preview__badge {
+    flex: none;
+    color: var(--muted-text-color);
+    font-size: 11px;
+}
+
+.selector-preview {
+    margin-top: 8px;
+    padding: 6px 8px;
+    border: 1px solid rgba(127, 127, 127, 0.3);
+    border-radius: 6px;
+    background: rgba(127, 127, 127, 0.07);
+}
+
+.selector-preview__title {
+    margin-bottom: 4px;
+    color: var(--muted-text-color);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.selector-preview__row + .selector-preview__row {
+    margin-top: 6px;
+}
+
+.selector-preview__head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.selector-preview__text {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 1px;
+}
+
+/* a window too narrow for the sections of a line: their folder columns go under each other (helpers/fitSections.ts) */
+.grid.grid--sections .grid-section:not(.grid-section--full) .grid-row.grid-row--stacked,
+.grid.grid--sections .grid-row.grid-row--stacked {
+    flex-wrap: wrap;
+}
+
+/* each column has the gutter's room on its left, so all the lines start at the same place (no drop zones for new columns) */
+.grid.grid--sections .grid-row--stacked {
+    align-content: flex-start;
+    row-gap: 0;
+    padding-bottom: 24px;
+}
+
+.grid.grid--sections .grid-row--stacked > .grid-gutter {
+    display: none;
+}
+
+.grid.grid--sections .grid-row--stacked > .grid-column {
+    margin-left: 8px;
+    padding-bottom: 0;
+}
+
+.grid-line-break {
+    flex-basis: 100%;
+    height: 0;
+    margin-top: -16px; /* no second gap between the lines */
 }

@@ -1,6 +1,6 @@
 import React from "react"
 import { IFolder } from "./types"
-import { canWatch, findWatchDomain, getWatchedUrls, getWatchSelector, IWatchedPage, parseSelectorLine, splitSelectors, WATCH_DOMAINS_KEY, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
+import { canWatch, findWatchDomain, getWatchedUrls, getWatchSelector, ISelectorMatch, IWatchedPage, matchSelectors, parseSelectorLine, splitSelectors, WATCH_DOMAINS_KEY, WATCH_STORAGE_KEY, watchKey, WatchState } from "./watch"
 import { hasWebsiteAccess, WEBSITE_ACCESS } from "./edgeHandle"
 import { ActionDispatcher } from "../state"
 import { showMessage } from "./actions"
@@ -154,3 +154,47 @@ export function getLastCheck(state: WatchState, keys: string[]): number | undefi
 }
 
 export { formatDate as formatWatchDate }
+
+// pages downloaded for selector previews, by URL (for a minute: typing a selector doesn't download the page again)
+const previewPages = new Map<string, { at: number, html: Promise<string> }>()
+const PREVIEW_CACHE_MS = 60 * 1000
+
+function downloadPage(url: string): Promise<string> {
+  const cached = previewPages.get(url)
+  if (cached && Date.now() - cached.at < PREVIEW_CACHE_MS) {
+    return cached.html
+  }
+  // as the background checks it: with the browser's cookies, without running the page
+  const html = fetch(url, { credentials: "include", cache: "no-store", redirect: "follow" }).then(response => {
+    if (!response.ok) {
+      throw new Error(`the site answered ${response.status}`)
+    }
+    return response.text()
+  })
+  previewPages.set(url, { at: Date.now(), html })
+  html.catch(() => previewPages.delete(url))
+  return html
+}
+
+/** what the selectors (one per line) match on the page, as a check would see it */
+export async function previewSelectors(url: string, text: string): Promise<ISelectorMatch[] | { error: string }> {
+  let html: string
+  try {
+    html = await downloadPage(url)
+  } catch (e) {
+    return { error: /answered/.test(String((e as Error)?.message)) ? `Can't preview: ${(e as Error).message}` : "Can't preview: the page could not be loaded" }
+  }
+  return matchSelectors(new DOMParser().parseFromString(html, "text/html"), splitSelectors(text))
+}
+
+/** a saved link watched with a domain watch, to preview its selectors on */
+export function findDomainLink(folders: IFolder[], domain: string): string | undefined {
+  for (const folder of folders) {
+    for (const item of folder.archived ? [] : folder.items) {
+      if (!item.archived && canWatch(item) && findWatchDomain(item.url, [{ domain, selector: "" }])) {
+        return item.url
+      }
+    }
+  }
+  return undefined
+}
