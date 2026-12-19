@@ -5276,3 +5276,14 @@ body.section-resizing * {
     height: 0;
     margin-top: -16px; /* no second gap between the lines */
 }
+
+/* folders under each other in a column: 24px from the last bookmark to the next folder's title (the empty strip
+   under the bookmarks is only kept under the last folder of a column) */
+.grid-column > .folder:has(+ .folder) {
+    margin-bottom: -4px;
+    padding-bottom: 0;
+}
+
+.grid-column > .folder:has(+ .folder) .folder-items-box {
+    padding-bottom: 0;
+}
